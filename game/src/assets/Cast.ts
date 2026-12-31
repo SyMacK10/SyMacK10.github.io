@@ -15,6 +15,8 @@ export interface Look {
   build?: number;
   /** Drawn size against the usual. */
   height?: number;
+  /** Other looks for the same kind of character, one of which is picked for each. */
+  others?: string[];
 }
 
 /** What a player may change about the hero. */
@@ -48,6 +50,12 @@ export class Cast {
 
   look(model: string): Look | undefined {
     return this.looks.get(model);
+  }
+
+  /** Which look the next one of a kind wears. */
+  pick(model: string): string {
+    const all = [model, ...(this.looks.get(model)?.others ?? [])];
+    return all[Math.floor(Math.random() * all.length)];
   }
 
   height(model: string): number {

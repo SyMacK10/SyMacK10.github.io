@@ -73,6 +73,7 @@ describe.skipIf(!castPack)('the fetched people', () => {
     const rigged = Object.values(ENEMIES).filter((e) => pack.vertexData(e.model).matricesWeights);
     for (const model of ['hero', ...rigged.map((e) => e.model)]) expect(LOOKS[model], model).toBeDefined();
     for (const [model, look] of Object.entries(LOOKS)) {
+      for (const other of look.others ?? []) expect(LOOKS[other], other).toBeDefined();
       expect(people.vertexData(look.mesh).matricesWeights, model).toBeTruthy();
       for (const zone of Object.keys(look.colors ?? {})) expect(people.zones[look.skin], model).toHaveProperty(zone);
     }

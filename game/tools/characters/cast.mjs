@@ -55,6 +55,7 @@ export const CAST = {
     texture: 1024,
     // Painted for softer light than the game's.
     gain: 1.25,
+    rifle: true,
     zones: ['fixed', 'suit', 'trim', 'hose', 'visor'],
     zoneOf(r, g, b, at) {
       const [h, s, v] = hsv(r, g, b);
@@ -63,6 +64,47 @@ export const CAST = {
       // One knee pad is a duller red.
       if (h < 24 && s > 0.45 && v > 0.3 && at.x > 0 === KNEE_ON_RIGHT && at.y > 0.44 && at.y < 0.62 && at.z > 0.03) return 'hose';
       if (h < 60 && s > 0.5 && v > 0.42) return 'trim';
+      return 'suit';
+    },
+  },
+  parka: {
+    id: 'neri-gale-of-switchyard',
+    triangles: 7000,
+    texture: 1024,
+    rifle: true,
+    zones: ['fixed', 'suit', 'trim', 'straps', 'visor'],
+    zoneOf(r, g, b, at) {
+      const [h, s, v] = hsv(r, g, b);
+      if (h > 25 && h < 60 && s > 0.55 && v > 0.45) return 'trim';
+      if (at.bone === HEAD && at.z > 0.06 && at.y > 1.6 && at.y < 1.72 && v < 0.35) return 'visor';
+      if (h > 30 && h < 80 && s > 0.2 && v > 0.2) return 'straps';
+      return 'suit';
+    },
+  },
+  bruiser: {
+    id: 'kestrel-braid',
+    triangles: 8000,
+    texture: 1024,
+    zones: ['fixed', 'suit', 'plates', 'visor'],
+    zoneOf(r, g, b, at) {
+      const [h, s, v] = hsv(r, g, b);
+      if (at.bone === HEAD && at.z > 0.06 && at.y > 1.62 && at.y < 1.7 && h > 14 && h < 45 && s > 0.28 && v > 0.45) return 'visor';
+      if (h > 14 && h < 50 && ((s > 0.33 && v > 0.42) || (s > 0.52 && v > 0.24))) return 'plates';
+      return 'suit';
+    },
+  },
+  boss: {
+    id: 'demir-aslan',
+    triangles: 10000,
+    texture: 1024,
+    rifle: true,
+    zones: ['fixed', 'suit', 'plates', 'steel', 'glow', 'skin'],
+    zoneOf(r, g, b, at) {
+      const [h, s, v] = hsv(r, g, b);
+      if (at.bone === HEAD || (at.bone === NECK && h > 8 && h < 40 && s > 0.25)) return 'skin';
+      if (h > 14 && h < 45 && s > 0.7 && v > 0.7) return 'glow';
+      if ((h < 16 || h > 335) && s > 0.35 && v > 0.16) return 'plates';
+      if (s < 0.2 && v > 0.25) return 'steel';
       return 'suit';
     },
   },

@@ -88,7 +88,7 @@ export abstract class Enemy extends Entity {
     const at = floor.add(new Vector3(0, height / 2 + 0.02, 0));
     const isPerson = def.model !== 'drone';
     const view: BodyView = isPerson
-      ? views.character(def.model, def.scale, height / 2, at)
+      ? views.character(views.cast.pick(def.model), def.scale, height / 2, at)
       : views.prop(type, { model: def.model, scale: def.scale }, at);
     super(physics, {
       kind: 'enemy',

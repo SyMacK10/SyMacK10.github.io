@@ -5,7 +5,7 @@ Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape one 
 ```sh
 cd game
 npm install
-npm run characters   # once: download and convert the hero and the agents
+npm run characters   # once: download and convert the characters
 npm run dev      # play at the printed URL
 npm test         # headless, against real Havok physics
 npm run build    # static files in dist/, works from any sub-path
@@ -53,7 +53,7 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 ## Extending
 
 - **Block:** add an entry to `blocks` in `district1.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
-- **Character:** colours, build and height go in `looks.json`. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
+- **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
@@ -61,7 +61,16 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 
 ## Art
 
-The hero is Istra Ember of Quarry and the agents are Istra Ember of Switchyard, both from the [OpenGame Game Character Database](https://opengame.io/gcd), as are the animations. They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to 16,000 and 7,000, and writes `src/cast/`, which git ignores. Without it the game still runs, with the KayKit people below, but the hero cannot be changed.
+Characters and animations come from the [OpenGame Game Character Database](https://opengame.io/gcd):
+
+| In the game | Character |
+| --- | --- |
+| Hero | Istra Ember of Quarry |
+| Agents, one of two at random | Istra Ember of Switchyard, Neri Gale of Switchyard |
+| Riot unit | Kestrel Braid |
+| Riot Captain | Demir Aslan |
+
+They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but the hero cannot be changed.
 
 `npm test` uses the KayKit people. `CAST=1 npm test` plays the same tests with the downloaded ones.
 

@@ -58,7 +58,7 @@ class Blob {
 
 const round = (v, places = 5) => Number(v.toFixed(places));
 
-/** Flat colours along the bottom of the trooper's texture, for the rifle. */
+/** Flat colours along the bottom of each texture, for the rifle. */
 const SWATCHES = ['#23262c', '#0f1114', '#c9d0d8', '#ff3b30'];
 
 /** A rifle made of boxes, pointing along +z with the grip at the origin. */
@@ -239,7 +239,7 @@ async function main() {
       mesh.weights.push(...model.weights.subarray(i * 4, i * 4 + 4));
     }
     meshes[name] = store(blob, mesh);
-    if (name === 'trooper') meshes.gunner = store(blob, armed(mesh, moves, rest, root));
+    if (def.rifle) meshes[`${name}-armed`] = store(blob, armed(mesh, moves, rest, root));
     console.log(`${name}: ${low.index.length / 3} triangles, ${low.from.length} vertices`);
   }
 
