@@ -1,6 +1,6 @@
-# Grab and Launch: District 1
+# Grab and Launch: The Long Day
 
-Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape one city district: throw things at gate locks, pick a modifier after each block, beat the Riot Captain.
+Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape a sealed city through four districts by throwing everything in it. Every capture resets the day; you keep what you remember.
 
 ```sh
 cd game
@@ -13,11 +13,21 @@ npm run build    # static files in dist/, works from any sub-path
 
 ## A run
 
-1. Three of four street blocks in random order, then the boss square.
+1. Four districts: downtown, the underground, the rail yard, the bridge. Each is three of four blocks in random order, then a boss.
 2. Each block ends at a gate held by two red locks. Only thrown bodies break them.
-3. Past the first two gates: choose one of three modifiers and get 35 health back.
-4. Heat rises with time and takedowns and brings more enemies. At 100 the Warden comes and cannot be hurt.
-5. At zero health the run ends. Nothing carries over yet.
+3. Past the first two gates of a district: choose one of three modifiers and get 35 health back.
+4. Each boss before the bridge gives the next power: burst, then hover and heavier lifting, then singularity.
+5. Heat rises with time and takedowns and brings more enemies. At 100 the Warden comes and cannot be hurt until the last fight, where it has to be broken, torn loose and thrown off the bridge.
+6. At zero health the day starts over with a story scene. Fragments, spent in the lab, buy health, dodges, rerolls and twelve more modifiers.
+
+**Remembered dangers.** Each block has something that goes wrong at a set time. The first time there is about half a second of warning. Once it has happened to you, a violet mark shows it four seconds ahead.
+
+| District | Boss | How it is beaten |
+| --- | --- | --- |
+| Downtown | Riot Captain | Make him charge into something solid |
+| The Underground | Drone Controller | Take down the linked drones; he falls |
+| Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
+| The bridge | The Warden | Break it, pull it loose, throw it over the side |
 
 ## Controls
 
@@ -25,24 +35,27 @@ npm run build    # static files in dist/, works from any sub-path
 | --- | --- | --- |
 | Move / aim | WASD / mouse | Left stick / right stick |
 | Grab, release to launch | Left click | RT |
-| Jump | Space | A |
+| Burst: tap to shove, hold for debris | Right click | LT |
+| Jump; hold in the air to hover | Space | A |
+| Singularity | Q | Y |
 | Dodge (no damage while it lasts) | Shift | B |
-| Choose a card | Mouse or A / D, then click; or 1 to 3 | Left stick, then A |
+| Choose a card | Mouse or A / D, then click; or its number | Left stick, then A |
+| Other cards, once bought | R | X |
 | Pause | Esc | Menu |
 
-Pausing frees the mouse and shows the tuning sliders and test buttons: load test, break locks, random modifier, full heat, new run. Under them, the hero's height, build and colours. All of it is saved in the browser.
+Pausing frees the mouse and shows the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run, erase progress. Under them, the hero's height, build and colours. All of it is saved in the browser.
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
-| `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, and the district with its blocks |
-| `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending |
-| `src/world/` | Turns block data into a level; gates; enemy pathing |
+| `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, power tiers, lab, story, and four districts with their blocks |
+| `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
+| `src/world/` | Turns block data into a level; gates; enemy pathing; trains; timed dangers |
 | `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
-| `src/abilities/` | Ability interface and four slots; `GrabAbility` fills the first |
+| `src/abilities/` | Ability interface and four slots: grab, burst, hover, singularity |
 | `src/modifiers/Modifiers.ts` | What each modifier does |
-| `src/combat/` | Explosions and warning rings |
+| `src/combat/` | Explosions, warning rings, beams, suppression fields |
 | `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page |
 | `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |
@@ -52,12 +65,13 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 
 ## Extending
 
-- **Block:** add an entry to `blocks` in `district1.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
+- **Block:** add an entry to `blocks` in a `district*.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
 - **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
-- **Ability:** implement `Ability`, then `game.abilities.equip(1, ability)`. Slots 2 to 4 listen to `ability2` to `ability4`, which have no keys yet.
+- **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.
+- **Story:** scenes play in order from `wakes` in `story.json`, one per awakening; `again` repeats after the last.
 
 ## Art
 
@@ -69,6 +83,10 @@ Characters and animations come from the [OpenGame Game Character Database](https
 | Agents, one of two at random | Istra Ember of Switchyard, Neri Gale of Switchyard |
 | Riot unit | Kestrel Braid |
 | Riot Captain | Demir Aslan |
+| Marksman | Rhea Bracket |
+| Suppressor | Neri Flint of Glasshouse |
+| Drone Controller | Sorel Flint of Glasshouse |
+| Suppressor Commander | Venn Flint of Quarry |
 
 They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but the hero cannot be changed.
 
