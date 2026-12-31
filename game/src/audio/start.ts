@@ -6,9 +6,6 @@ import { Mixer } from './Mixer';
 import { Music } from './Music';
 import { Soundtrack } from './Soundtrack';
 
-// Inside the script itself, so that sound works wherever the page is hosted.
-const files = import.meta.glob<string>('./files/*.mp3', { query: '?inline', import: 'default' });
-
 export interface Audio {
   update(dt: number): void;
   play(name: string): void;
@@ -21,13 +18,16 @@ export function startAudio(game: Game, settings: Settings): Audio {
   const mixer = new Mixer(context, SOUNDS);
   const track = new Soundtrack(game, mixer, new Music(context, mixer.music));
   settings.watch(() => mixer.setVolumes(settings.get('master'), settings.get('music'), settings.get('effects')));
-  for (const [path, load] of Object.entries(files)) {
-    const name = path.slice('./files/'.length, -'.mp3'.length);
-    load()
-      .then((url) => context.decodeAudioData(bytes(url)))
-      .then((buffer) => mixer.add(name, buffer))
-      .catch((error: unknown) => console.warn(`sound ${name} is missing`, error));
-  }
+  const load = async () => {
+    const { FILES } = await import('./files');
+    for (const { name, url } of FILES) {
+      context
+        .decodeAudioData(bytes(url))
+        .then((buffer) => mixer.add(name, buffer))
+        .catch((error: unknown) => console.warn(`sound ${name} is missing`, error));
+    }
+  };
+  load().catch((error: unknown) => console.warn('no sound', error));
   const wake = () => {
     if (context.state !== 'running' && !document.hidden) void context.resume();
   };
