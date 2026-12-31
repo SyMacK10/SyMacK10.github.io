@@ -50,6 +50,8 @@ export class Effects {
   private readonly spare: Record<BlastColor, Mesh[]> = { fire: [], gravity: [], dust: [] };
   private readonly materials: Record<BlastColor, StandardMaterial>;
   private trail = 0;
+  private readonly orb: Mesh;
+  private readonly core: Mesh;
 
   constructor(private readonly game: Game) {
     const { scene, events } = game;
@@ -71,6 +73,20 @@ export class Effects {
     };
     this.materials = { fire: blast('fire'), gravity: blast('gravity'), dust: blast('dust') };
 
+    // The singularity: a dark heart in a violet shell.
+    const heart = new StandardMaterial('singularity', scene);
+    heart.disableLighting = true;
+    heart.emissiveColor = new Color3(0.07, 0.02, 0.16);
+    this.core = CreatePolyhedron('singularity-core', { type: 2, size: 0.55 }, scene);
+    this.core.material = heart;
+    this.orb = CreateSphere('singularity-shell', { diameter: 2.6, segments: 6 }, scene);
+    this.orb.material = this.materials.gravity;
+    this.orb.visibility = 0.35;
+    for (const mesh of [this.core, this.orb]) {
+      mesh.isPickable = false;
+      mesh.setEnabled(false);
+    }
+
     events.on('impact', (e) => {
       if (e.speed < 9) return;
       const n = Math.min(14, 3 + e.impulse / 130);
@@ -84,6 +100,18 @@ export class Effects {
     events.on('grab', (e) => this.spray(e.entity.center, 'gravity', 10, 2.5, 0.09));
     events.on('throw', (e) => this.spray(e.entity.center, 'gravity', 16, 5, 0.12));
     events.on('yank', (e) => this.spray(e.point, 'spark', 12, 4, 0.09));
+    events.on('shove', (e) => {
+      const from = e.point.add(e.direction.scale(1.2));
+      for (let i = 0; i < 26; i++) {
+        const v = e.direction.scale(13 + Math.random() * 9);
+        v.addInPlaceFromFloats((Math.random() - 0.5) * 11, (Math.random() - 0.4) * 6, (Math.random() - 0.5) * 11);
+        this.emit(from.clone(), v, 'gravity', 0.1 + Math.random() * 0.14, 0.3 + Math.random() * 0.15, 0);
+      }
+    });
+    events.on('singularity', (e) => {
+      this.burst(e.point, 6, 'gravity');
+      this.spray(e.point, 'gravity', 40, e.on ? 6 : 16, 0.2);
+    });
     events.on('gate', (e) => this.spray(e.point, 'red', 26, 7, 0.2));
     events.on('death', (e) => {
       if (!e.entity) return;
@@ -95,6 +123,12 @@ export class Effects {
   update(dt: number): void {
     if (this.game.paused || (this.game.run && this.game.run.phase !== 'play')) return;
     this.trails(dt);
+    const { singularity } = this.game;
+    for (const mesh of [this.core, this.orb]) {
+      mesh.setEnabled(singularity.active);
+      mesh.position.copyFrom(singularity.center);
+      mesh.rotation.addInPlaceFromFloats(dt * 3, dt * 4.1, 0);
+    }
     const q = new Quaternion();
     const m = new Matrix();
     const s = new Vector3();
@@ -136,7 +170,15 @@ export class Effects {
     this.trail += dt;
     if (this.trail < 0.03) return;
     this.trail = 0;
-    const { grab, entities, modifiers, player } = this.game;
+    const { grab, entities, modifiers, player, singularity } = this.game;
+    if (singularity.active) {
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * 6.283;
+        const at = singularity.center.add(new Vector3(Math.cos(a) * 5, (Math.random() - 0.5) * 5, Math.sin(a) * 5));
+        this.emit(at, singularity.center.subtract(at).scaleInPlace(2.2), 'gravity', 0.16, 0.42, 0);
+      }
+    }
+    if (player.hover !== null || player.flying) this.spray(player.position.add(new Vector3(0, -0.9, 0)), 'gravity', 1, 1.4, 0.13);
     if (grab.held) {
       const { center, half } = grab.held.getBox();
       const r = Math.min(1.4, half.length() * 0.8);

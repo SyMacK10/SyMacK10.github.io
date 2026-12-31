@@ -93,6 +93,13 @@ export class CameraRig {
     return { direction, amount };
   }
 
+  /** Put the lens somewhere and look at something, for scenes. */
+  film(from: Vector3, at: Vector3): void {
+    const d = at.subtract(from);
+    this.camera.position.copyFrom(from);
+    this.camera.rotation.set(-Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(d.x, d.z), 0);
+  }
+
   /** `amount` 0..1; repeated hits add up but never exceed 1. */
   addShake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);

@@ -22,13 +22,19 @@ export type BlastColor = 'fire' | 'gravity' | 'dust';
 export interface GameEvents {
   grab: { entity: Entity };
   /** `target` is where the reticle was. */
-  throw: { entity: Entity; velocity: Vector3; target: Vector3; speed: number; swing: number };
+  throw: { entity: Entity; others: readonly Entity[]; velocity: Vector3; target: Vector3; speed: number; swing: number };
   /** A lifted enemy lost its grip on a post. */
   yank: { entity: Entity; point: Vector3 };
   blast: { point: Vector3; radius: number; color: BlastColor };
   /** A heavy foot or body came down. */
   thud: { point: Vector3; strength: number };
   gate: { point: Vector3 };
+  /** Burst was tapped. */
+  shove: { point: Vector3; direction: Vector3 };
+  /** Singularity began or ended. */
+  singularity: { on: boolean; point: Vector3 };
+  /** A train is about to come through. */
+  train: { x: number };
   impact: ImpactEvent;
   /** `entity` is undefined for the player, who is not a physics entity. */
   death: { kind: 'player' | 'enemy' | 'prop'; entity: Entity | undefined };

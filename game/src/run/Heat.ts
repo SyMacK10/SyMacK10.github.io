@@ -1,9 +1,12 @@
 import { clamp, lerp } from '../core/math';
 import { HEAT } from '../data';
 
-/** How badly the agency wants you, 0 to 100. Rises with time and takedowns; never falls. */
+/** How badly the agency wants you, 0 to 100. Rises with time and takedowns; starts over in each district. */
 export class Heat {
   value = 0;
+
+  /** Enemies kept on the player at no heat and at full heat. */
+  constructor(readonly active: readonly number[]) {}
 
   get share(): number {
     return this.value / HEAT.wardenAt;
@@ -11,7 +14,7 @@ export class Heat {
 
   /** Enemies the agency tries to keep on you. */
   get wanted(): number {
-    return Math.min(HEAT.activeCap, Math.round(lerp(HEAT.activeCount[0], HEAT.activeCount[1], this.share)));
+    return Math.min(HEAT.activeCap, Math.round(lerp(this.active[0], this.active[1], this.share)));
   }
 
   /** Seconds between reinforcements. */

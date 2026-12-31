@@ -1,0 +1,160 @@
+{
+  "name": "Rail yard",
+  "theme": "yard",
+  "arrival": "You can lift the big ones now. Break a crane hook and its cargo drops",
+  "halfWidth": 22,
+  "active": [4, 12],
+  "heatRate": 0.7,
+  "startLength": 12,
+  "blockLength": 48,
+  "blocksPerRun": 3,
+  "waiting": [5, 6, 8, 9],
+  "blocks": [
+    {
+      "id": "stacks",
+      "name": "The stacks",
+      "boxes": [],
+      "ramps": [],
+      "scenery": [
+        ["container_red", -8, 14, 0], ["container_blue", -8, 14, 0, 2.6], ["container_blue", 8, 14, 0],
+        ["container_rust", -3, 24, 1.57], ["container_red", -3, 24, 1.57, 2.6], ["container_red", 10, 26, 0],
+        ["container_rust", 10, 26, 0, 2.6], ["container_blue", -12, 30, 1.57], ["container_rust", 4, 35, 0],
+        ["container_blue", -7, 39, 0], ["container_rust", -7, 39, 0, 2.6], ["container_red", 17, 36, 1.57],
+        ["container_rust", -18, 18, 0], ["floodlight", -14, 8, 0], ["floodlight", 14, 42, 3.14]
+      ],
+      "props": [
+        ["crate", -3, 10, 0.0], ["crate", -2, 10.6, 0.7], ["crate", 3, 18, 1.4], ["crate", 12, 18, 0.6],
+        ["crate", -13, 24, 1.3], ["crate", 0, 30, 0.5], ["crate", 9, 33, 1.2], ["crate", -3, 36, 0.4],
+        ["crate", 14, 30, 1.1], ["crate", 0, 42, 0.3], ["crate", 6, 41, 1.0], ["barrel", 4, 10, 0.0],
+        ["barrel", 5, 10.4, 0.7], ["barrel", -12, 36, 1.4], ["barrel", 14, 22, 0.6], ["fuel", -5, 18.5, 0.0],
+        ["fuel", 6, 29.5, 0.7], ["fuel", -15, 40, 1.4], ["fuel", 13, 12, 0.6], ["pallet", 0, 14, 0.0],
+        ["pallet", -16, 27, 0.7], ["pallet", 8, 43, 1.4], ["heavyCrate", 2, 26, 0.0], ["heavyCrate", -10, 20, 0.7],
+        ["dumpster", 15, 8, 1.57], ["hatchback", -15, 11, 0.3], ["kiosk", 18, 28, 1.57], ["barrier", 0, 20, 0.3],
+        ["barrier", -2, 45, 0]
+      ],
+      "enemies": [
+        ["suppressor", 0, 33], ["agent", -6, 28], ["agent", 7, 22], ["marksman", 0, 44], ["agent", 13, 38],
+        ["riot", -10, 34], ["agent", -14, 43], ["marksman", 16, 44], ["drone", 4, 30]
+      ],
+      "strikes": [{"at": 17, "x": 2, "z": 22, "radius": 6.5, "damage": 45}],
+      "spawns": [[-18, 43], [18, 43], [-19, 24], [19, 20], [0, 44], [-18, 4], [18, 4]],
+      "locks": [[-11, 3.6], [11, 2.4]],
+      "mix": {"agent": 5, "suppressor": 1, "riot": 2, "drone": 2, "marksman": 1}
+    },
+    {
+      "id": "cranes",
+      "name": "Crane row",
+      "boxes": [],
+      "ramps": [],
+      "scenery": [
+        ["gantry", -8, 19, 0], ["gantry", 8, 33, 0], ["container_blue", -17, 10, 0],
+        ["container_red", -17, 10, 0, 2.6], ["container_red", 17, 14, 0], ["container_rust", -17, 36, 0],
+        ["container_blue", 18.5, 31, 0], ["floodlight", 0, 8, 0], ["floodlight", -4, 42, 0]
+      ],
+      "props": [
+        ["crate", -2, 14, 0.0], ["crate", -1, 14.7, 0.7], ["crate", 7.5, 24, 1.4], ["crate", 0, 28, 0.6],
+        ["crate", -12, 28, 1.3], ["crate", 13, 22, 0.5], ["crate", 12, 40, 1.2], ["crate", -12, 42, 0.4],
+        ["crate", 2, 40, 1.1], ["barrel", 2, 10, 0.0], ["barrel", -4, 33, 0.7], ["barrel", 15, 28, 1.4],
+        ["fuel", 4, 17, 0.0], ["fuel", -14, 24, 0.7], ["fuel", 1, 36, 1.4], ["pallet", 6, 12, 0.0],
+        ["pallet", -6, 38, 0.7], ["heavyCrate", 12, 10, 0.0], ["heavyCrate", -13, 14, 0.7], ["truck", 2, 22, -0.3],
+        ["hatchback", 14, 37, 1.2], ["barrier", 4, 43, 0], ["barrier", -6, 27, 0.8], ["bench", 18, 24, 1.57]
+      ],
+      "enemies": [
+        ["agent", -8, 22], ["agent", -6, 17], ["suppressor", 7, 34], ["agent", 10, 31], ["marksman", -2, 44],
+        ["riot", 0, 32.5], ["drone", -10, 34], ["agent", 10, 43], ["marksman", 15, 20]
+      ],
+      "hoists": [[-8, 19, 1.57], [8, 33, 1.57]],
+      "strikes": [{"at": 14, "x": 0, "z": 30, "radius": 6.5, "damage": 45}],
+      "spawns": [[-18, 43], [18, 43], [-19, 24], [19, 20], [0, 44], [-18, 4], [18, 4]],
+      "locks": [[-8, 4.4], [14, 2.6]],
+      "mix": {"agent": 5, "suppressor": 1, "riot": 1, "drone": 2, "marksman": 2}
+    },
+    {
+      "id": "sidings",
+      "name": "Sidings",
+      "boxes": [],
+      "ramps": [],
+      "scenery": [
+        ["boxcar", -10, 15, 0], ["boxcar", -10, 30, 0], ["tank", 0, 22, 0], ["boxcar", 0, 37, 0],
+        ["tank", 10, 13, 0], ["boxcar", 10, 29, 0], ["floodlight", -15, 22, 0], ["floodlight", 15, 36, 3.14],
+        ["container_red", 18, 10, 0], ["container_blue", 18, 10, 0, 2.6], ["container_blue", -18.5, 38, 0]
+      ],
+      "props": [
+        ["crate", -5, 10, 0.0], ["crate", -4.2, 11, 0.7], ["crate", 5, 20, 1.4], ["crate", 5.6, 21.2, 0.6],
+        ["crate", -5, 26, 1.3], ["crate", 5, 34, 0.5], ["crate", -5, 42, 1.2], ["crate", 14.5, 20, 0.4],
+        ["crate", -15, 10, 1.1], ["crate", -15, 32, 0.3], ["crate", 9, 40, 1.0], ["barrel", 0, 12, 0.0],
+        ["barrel", 1, 12.5, 0.7], ["barrel", 6, 40, 1.4], ["barrel", -14, 26, 0.6], ["fuel", -6, 20, 0.0],
+        ["fuel", 5, 28, 0.7], ["fuel", 14, 28, 1.4], ["fuel", -4, 31, 0.6], ["hydrant", 4.5, 8, 0.0],
+        ["heavyCrate", -5, 36, 0.0], ["heavyCrate", 15, 42, 0.7], ["pallet", 5, 14, 0.0], ["pallet", -15, 42, 0.7],
+        ["dumpster", 16, 30, 1.57], ["barrier", 4, 44, 0], ["barrier", -6, 45, 0], ["bench", -14, 16, 1.57]
+      ],
+      "enemies": [
+        ["agent", -5, 24], ["agent", 5, 26], ["suppressor", 5, 38], ["riot", -5, 34], ["marksman", 5.4, 44],
+        ["marksman", -15, 44], ["drone", 0, 30], ["agent", 14.6, 34], ["agent", -14.6, 36]
+      ],
+      "strikes": [{"at": 16, "x": -5, "z": 25, "radius": 6, "damage": 45}],
+      "spawns": [[-18, 43], [18, 43], [-19, 24], [19, 20], [0, 44], [-18, 4], [18, 4]],
+      "locks": [[-5.8, 2.2], [14, 4]],
+      "mix": {"agent": 5, "suppressor": 2, "riot": 1, "drone": 2, "marksman": 1}
+    },
+    {
+      "id": "depot",
+      "name": "Fuel depot",
+      "boxes": [
+        [[0, 0.6, 24], [10, 1.2, 0.5], "concrete"], [[-14, 0.6, 15], [8, 1.2, 0.5], "concrete"],
+        [[14, 0.6, 34], [8, 1.2, 0.5], "concrete"]
+      ],
+      "ramps": [],
+      "scenery": [
+        ["tank", -13, 24, 1.57], ["tank", 13, 20, 1.57], ["gantry", 0, 35, 0], ["floodlight", -9, 8, 0],
+        ["floodlight", 9, 42, 3.14], ["container_rust", 18, 10, 0], ["container_red", -18, 38, 0],
+        ["container_rust", -18, 38, 0, 2.6]
+      ],
+      "props": [
+        ["fuel", -3, 12, 0.0], ["fuel", -2, 12.4, 0.7], ["fuel", 4, 20, 1.4], ["fuel", 9, 28, 0.6],
+        ["fuel", -8, 30, 1.3], ["fuel", -7, 18, 0.5], ["fuel", 2, 42, 1.2], ["fuel", 14, 26, 0.4],
+        ["fuel", -13, 34, 1.1], ["fuel", 6, 10, 0.3], ["barrel", 3, 13, 0.0], ["barrel", -10, 12, 0.7],
+        ["barrel", 10, 14, 1.4], ["barrel", -4, 28, 0.6], ["barrel", 12, 40, 1.3], ["crate", 0, 16, 0.0],
+        ["crate", 1.1, 16.6, 0.7], ["crate", 7, 24, 1.4], ["crate", -9, 37, 0.6], ["crate", 8, 37, 1.3],
+        ["crate", -12, 43, 0.5], ["crate", 16, 38, 1.2], ["crate", -16, 20, 0.4], ["heavyCrate", 5, 30, 0.0],
+        ["heavyCrate", -3, 43, 0.7], ["truck", 9, 8, 1.2], ["police", -11, 40, 0.6], ["sandbags", 0, 20, 0],
+        ["sandbags", -5, 20, 0], ["sandbags", 6, 17, 0], ["pallet", 14, 14, 0.0]
+      ],
+      "enemies": [
+        ["agent", -3, 27], ["agent", 4, 27], ["suppressor", 0, 32], ["agent", 11, 31], ["marksman", -6, 44],
+        ["riot", 6, 39], ["drone", -8, 34], ["agent", -14, 29], ["marksman", 12, 44]
+      ],
+      "hoists": [[0, 35, 1.57]],
+      "strikes": [{"at": 13, "x": 3, "z": 16, "radius": 6.5, "damage": 45}],
+      "spawns": [[-18, 43], [18, 43], [-19, 24], [19, 20], [0, 44], [-18, 4], [18, 4]],
+      "locks": [[-13, 4], [7, 3]],
+      "mix": {"agent": 5, "suppressor": 1, "riot": 2, "drone": 2, "marksman": 1}
+    }
+  ],
+  "boss": {
+    "id": "loading",
+    "name": "Loading yard",
+    "boxes": [],
+    "ramps": [],
+    "scenery": [
+      ["gantry", -9, 14, 0], ["gantry", 9, 14, 0], ["gantry", -9, 33, 0], ["gantry", 9, 33, 0],
+      ["container_red", -19, 24, 0], ["container_blue", -19, 24, 0, 2.6], ["container_blue", 19, 24, 0],
+      ["container_rust", 19, 24, 0, 2.6], ["floodlight", -16, 4.5, 0], ["floodlight", -6, 45, 3.14]
+    ],
+    "props": [
+      ["crate", -3, 8, 0.0], ["crate", 3, 8, 0.7], ["crate", -14, 20, 1.4], ["crate", 14, 20, 0.6],
+      ["crate", -14, 28, 1.3], ["crate", 14, 28, 0.5], ["crate", -4, 42, 1.2], ["crate", 4, 42, 0.4],
+      ["crate", 0, 14, 1.1], ["crate", 1, 14.6, 0.3], ["barrel", -16, 10, 0.0], ["barrel", 16, 10, 0.7],
+      ["barrel", -16, 38, 1.4], ["barrel", 16, 38, 0.6], ["fuel", -4, 24, 0.0], ["fuel", 4, 24, 0.7],
+      ["fuel", -13, 41, 1.4], ["fuel", 13, 41, 0.6], ["heavyCrate", -6, 24, 0.0], ["heavyCrate", 6, 24, 0.7],
+      ["heavyCrate", 0, 36, 1.4], ["hatchback", -15, 43, 1.2], ["hatchback", 15, 5, 1.2], ["dumpster", 17, 16, 1.57],
+      ["dumpster", -17, 32, 1.57], ["barrier", -3, 18, 0.4], ["barrier", 3, 30, 0.4], ["barrier", 0, 40, 0],
+      ["bench", -2, 30, 0], ["bench", 2, 18, 0]
+    ],
+    "enemies": [["commander", 0, 33], ["agent", -12, 37], ["agent", 12, 37]],
+    "hoists": [[-9, 14, 1.57], [9, 14, 1.57], [-9, 33, 1.57], [9, 33, 1.57]],
+    "spawns": [[-18, 43], [18, 43], [-19, 14], [19, 14], [0, 44]],
+    "locks": [],
+    "mix": {"agent": 3, "riot": 1}
+  }
+}

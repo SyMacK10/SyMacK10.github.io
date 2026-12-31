@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../src/core/random';
-import { DISTRICT_1, ENEMIES, MODIFIERS } from '../src/data';
+import { DISTRICTS, ENEMIES, MODIFIERS } from '../src/data';
 import { Captain } from '../src/entities/Captain';
 import type { Enemy } from '../src/entities/Enemy';
 import type { Entity } from '../src/entities/Entity';
@@ -9,6 +9,7 @@ import { layOutDistrict } from '../src/world/District';
 import { FlowField } from '../src/world/FlowField';
 import { aimAt, createGame, pack, type TestGame } from './harness';
 
+const DISTRICT_1 = DISTRICTS[0];
 const UP = Quaternion.Identity();
 const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
@@ -38,7 +39,7 @@ async function toBoss(seed = 3) {
   const run = t.game.run!;
   t.game.player.hurt = () => {};
   while (!run.segment.boss) await nextBlock(t);
-  return { ...t, captain: run.captain! };
+  return { ...t, captain: run.boss as Captain };
 }
 
 async function nextBlock({ game, device, run }: TestGame) {
@@ -341,15 +342,24 @@ describe('Riot Captain', () => {
     expect(staggered).toBe(true);
   });
 
-  it('cannot be finished in one hit, and his defeat clears the district', async () => {
-    const { game, run, captain } = await toBoss();
+  it('cannot be finished in one hit, and his defeat brings the next power, then the next district', async () => {
+    const { game, device, run, captain } = await toBoss();
     captain.damage(100000);
     expect(captain.alive).toBe(true);
     game.destroy(captain);
     expect(captain.alive).toBe(false);
     run(7);
-    expect(game.run!.outcome).toBe('cleared');
-    expect(game.run!.phase).toBe('over');
+    expect(game.run!.outcome).toBeNull();
+    expect(game.run!.phase).toBe('tier');
+    expect(game.tier).toBe(2);
+    expect(game.abilities.get(1)).toBe(game.burst);
+    game.modifiers.add('echo');
+    device.held.add('confirm');
+    run(0.05);
+    expect(game.run!.phase).toBe('play');
+    expect(game.run!.district).toBe(1);
+    expect(game.theme).toBe('subway');
+    expect(game.modifiers.has('echo')).toBe(true);
   });
 
   it('stays in the arena', async () => {
@@ -383,14 +393,14 @@ describe('modifiers', () => {
   const toss = (s: Awaited<ReturnType<typeof scene>>, heldFor = 0) => {
     s.game.grab.heldFor = heldFor;
     hurl(s.body, EAST);
-    s.game.events.emit('throw', { entity: s.body, velocity: s.body.velocity(), target: EAST, speed: 26, swing: 0 });
+    s.game.events.emit('throw', { entity: s.body, others: [], velocity: s.body.velocity(), target: EAST, speed: 26, swing: 0 });
     s.run(1);
   };
 
   it('every one in the data has code behind it, and none is active in a new run', async () => {
     const { game } = await room();
     for (const m of MODIFIERS) game.modifiers.add(m.id);
-    expect(game.modifiers.list).toHaveLength(12);
+    expect(game.modifiers.list).toHaveLength(MODIFIERS.length);
     game.modifiers.clear();
     expect(game.modifiers.list).toHaveLength(0);
     expect(() => game.modifiers.add('nope')).toThrow();
@@ -467,7 +477,7 @@ describe('modifiers', () => {
     s.run(0.5);
     const { velocity } = s.game.player;
     const walk = Math.hypot(velocity.x, velocity.z);
-    s.game.events.emit('throw', { entity: s.body, velocity: Vector3.Zero(), target: EAST, speed: 26, swing: 0 });
+    s.game.events.emit('throw', { entity: s.body, others: [], velocity: Vector3.Zero(), target: EAST, speed: 26, swing: 0 });
     s.run(0.4);
     expect(Math.hypot(velocity.x, velocity.z)).toBeGreaterThan(walk * 1.3);
   });

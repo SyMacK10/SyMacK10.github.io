@@ -15,7 +15,7 @@ import { vec3, type OrientedBox } from '../core/math';
 import { COLLIDES, Layer } from '../physics/PhysicsWorld';
 import type { Pack } from '../assets/Pack';
 import type { Materials } from '../render/Materials';
-import type { LevelDef } from './LevelDef';
+import type { LevelDef, PlacedModel } from './LevelDef';
 
 const WALL = 1;
 /** Upright solids narrower than this do not block the camera. */
@@ -37,6 +37,14 @@ const COLORS: Record<string, string> = {
   grass: '#6f9a58',
   water: '#4f9fc4',
   dark: '#3a3e47',
+  tile: '#c9d3d2',
+  platform: '#8f959c',
+  ballast: '#565459',
+  gravel: '#a08f7c',
+  rail: '#b9c0c8',
+  deck: '#6f7683',
+  sea: '#27405c',
+  soffit: '#5d646d',
 };
 
 function color(name = 'concrete'): Color3 {
@@ -56,7 +64,7 @@ export class SceneryModels {
     private readonly materials: Materials,
   ) {}
 
-  instance(model: string, position: Vector3, yaw: number): AbstractMesh {
+  instance({ model, pos, yaw, pitch = 0, scale }: PlacedModel): AbstractMesh {
     let source = this.sources.get(model);
     if (!source) {
       source = new Mesh(`scenery-${model}`, this.scene);
@@ -69,8 +77,9 @@ export class SceneryModels {
     }
     const mesh = source.createInstance(model);
     mesh.isPickable = false;
-    mesh.position.copyFrom(position);
-    mesh.rotation.y = yaw;
+    mesh.position.copyFrom(vec3(pos));
+    mesh.rotation.set(pitch, yaw, 0);
+    if (scale) mesh.scaling.copyFrom(vec3(scale));
     mesh.freezeWorldMatrix();
     return mesh;
   }
@@ -80,6 +89,8 @@ export class SceneryModels {
 export class Level {
   readonly solids: OrientedBox[] = [];
   readonly mesh: Mesh;
+  /** Separate, because it must not cast a shadow over everything. */
+  readonly roof: Mesh | null = null;
   readonly scenery: AbstractMesh[] = [];
   private readonly bodies: { body: PhysicsBody; shape: PhysicsShapeBox; node: TransformNode }[] = [];
 
@@ -103,17 +114,20 @@ export class Level {
       if (show) visible.push(this.addVisual(center, size, rotation, surface));
     };
 
-    add(new Vector3(cx, -0.5, cz), new Vector3(w, 1, d), def.showWalls ? 'concrete' : 'paving');
-    if (!def.showWalls) {
+    const ground = def.floor ?? (def.showWalls ? 'concrete' : 'paving');
+    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground);
+    if (def.deck) {
+      visible.push(this.addVisual(new Vector3(cx, -34, cz), new Vector3(500, 1, d + 400), Quaternion.Identity(), 'sea'));
+    } else if (!def.showWalls) {
       // Buildings do not all sit flush with the pavement: carry it on underneath them.
       const apron = new Vector3(cx, -0.55, cz);
-      visible.push(this.addVisual(apron, new Vector3(w + 60, 1, d + 60), Quaternion.Identity(), 'paving'));
+      visible.push(this.addVisual(apron, new Vector3(w + 60, 1, d + 60), Quaternion.Identity(), ground));
     }
     for (const side of [-1, 1]) {
       const x = side < 0 ? minX - WALL / 2 : maxX + WALL / 2;
       const z = side < 0 ? minZ - WALL / 2 : maxZ + WALL / 2;
-      add(new Vector3(x, h / 2, cz), new Vector3(WALL, h, d + WALL * 2), undefined, undefined, def.showWalls);
-      add(new Vector3(cx, h / 2, z), new Vector3(w, h, WALL), undefined, undefined, def.showWalls);
+      add(new Vector3(x, h / 2, cz), new Vector3(WALL, h, d + WALL * 2), def.walls, undefined, def.showWalls);
+      add(new Vector3(cx, h / 2, z), new Vector3(w, h, WALL), def.walls, undefined, def.showWalls);
       // Unseen continuation of the walls, so thrown bodies cannot leave.
       add(new Vector3(x, (h + top) / 2, cz), new Vector3(WALL, top - h, d + WALL * 2), undefined, undefined, false);
       add(new Vector3(cx, (h + top) / 2, z), new Vector3(w, top - h, WALL), undefined, undefined, false);
@@ -155,17 +169,13 @@ export class Level {
       );
     }
 
-    const merged = Mesh.MergeMeshes(visible, true, true);
-    if (!merged) throw new Error('Level has no geometry');
-    this.mesh = merged;
-    this.mesh.name = 'level';
-    this.mesh.isPickable = false;
-    this.mesh.receiveShadows = true;
-    this.mesh.material = material;
-    this.projectUvs();
-    this.mesh.freezeWorldMatrix();
+    this.mesh = this.merge('level', visible, material);
+    if (def.roof) {
+      const slab = this.addVisual(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), Quaternion.Identity(), 'soffit');
+      this.roof = this.merge('roof', [slab], material);
+    }
 
-    for (const d of def.decor) this.scenery.push(models.instance(d.model, vec3(d.pos), d.yaw));
+    for (const d of def.decor) this.scenery.push(models.instance(d));
   }
 
   dispose(): void {
@@ -175,7 +185,20 @@ export class Level {
       node.dispose();
     }
     this.mesh.dispose();
+    this.roof?.dispose();
     for (const m of this.scenery) m.dispose();
+  }
+
+  private merge(name: string, parts: Mesh[], material: StandardMaterial): Mesh {
+    const mesh = Mesh.MergeMeshes(parts, true, true);
+    if (!mesh) throw new Error('Level has no geometry');
+    mesh.name = name;
+    mesh.isPickable = false;
+    mesh.receiveShadows = true;
+    mesh.material = material;
+    this.projectUvs(mesh);
+    mesh.freezeWorldMatrix();
+    return mesh;
   }
 
   private addCollider(center: Vector3, size: Vector3, rotation: Quaternion): void {
@@ -204,9 +227,9 @@ export class Level {
   }
 
   /** World-space UVs: one texture tile per metre on every face, whatever the box size. */
-  private projectUvs(): void {
-    const p = this.mesh.getVerticesData(VertexBuffer.PositionKind);
-    const n = this.mesh.getVerticesData(VertexBuffer.NormalKind);
+  private projectUvs(mesh: Mesh): void {
+    const p = mesh.getVerticesData(VertexBuffer.PositionKind);
+    const n = mesh.getVerticesData(VertexBuffer.NormalKind);
     if (!p || !n) return;
     const uv = new Float32Array((p.length / 3) * 2);
     for (let i = 0, j = 0; i < p.length; i += 3, j += 2) {
@@ -217,6 +240,6 @@ export class Level {
       else if (ax >= az) uv.set([p[i + 2], p[i + 1]], j);
       else uv.set([p[i], p[i + 1]], j);
     }
-    this.mesh.setVerticesData(VertexBuffer.UVKind, uv);
+    mesh.setVerticesData(VertexBuffer.UVKind, uv);
   }
 }

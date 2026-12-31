@@ -1,5 +1,7 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Captain } from '../src/entities/Captain';
+import { Boss } from '../src/entities/Boss';
+import { Controller } from '../src/entities/Controller';
+import { Warden } from '../src/entities/Warden';
 import type { Entity } from '../src/entities/Entity';
 import { Layer } from '../src/physics/PhysicsWorld';
 import { FlowField } from '../src/world/FlowField';
@@ -22,6 +24,7 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
   let routeLevel: unknown = null;
   let held = 0;
   let replan = 0;
+  let rest = 0;
   const way = new Vector3();
 
   const steer = (to: Vector3, dt: number): number => {
@@ -60,25 +63,44 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     if (!run) return;
     device.held.clear();
     device.look.x = device.look.y = 0;
-    if (run.phase === 'pick') {
+    if (run.phase === 'pick' || run.phase === 'tier') {
       device.move.x = device.move.y = 0;
       if (Math.random() < 0.05) device.held.add('confirm');
       return;
     }
-    if (run.phase === 'over' || run.outcome) return;
+    if (run.phase === 'over' || run.settled) return;
 
     const p = player.position;
-    const enemies = [...game.director.list].filter((e) => e.alive && !e.held);
-    const near = enemies.filter((e) => Vector3.Distance(e.position, p) < 16 && clear(e.center));
+    const boss = run.boss instanceof Warden || run.boss instanceof Boss ? run.boss : null;
+    if (boss instanceof Warden && boss.broken && finish(boss)) return;
+    const enemies: Entity[] = [...game.director.list].filter((e) => e.alive && !e.held);
+    if (boss instanceof Warden) enemies.push(boss);
+    if (game.tier > 1 && Math.random() < 0.004 && enemies.some((e) => Vector3.Distance(e.position, p) < 6)) device.held.add('ability2');
+    if (game.tier > 3 && Math.random() < 0.004 && enemies.length > 2) device.held.add('ability4');
+    const near = enemies.filter((e) => Vector3.Distance(e.position, p) < 18 && clear(e.center));
     near.sort((a, b) => Vector3.Distance(a.position, p) - Vector3.Distance(b.position, p));
     const lock = run.gate?.locks.find((l) => l.alive && Vector3.Distance(l.position, p) < 26 && clear(l.position));
     if (Math.random() < dodge && (near.length > 0 || game.telegraphs.count > 0)) device.held.add('dodge');
 
+    if (game.suppressed) {
+      // Nothing works in here: get out.
+      const from = enemies.filter((e) => e.type === 'suppressor' || e === boss).sort((a, b) => Vector3.Distance(a.position, p) - Vector3.Distance(b.position, p))[0];
+      if (from) {
+        const { startZ, gateZ } = run.segment;
+        const out = p.subtract(from.position).normalize().scaleInPlace(12).addInPlace(p);
+        out.z = Math.max(startZ + 4, Math.min(gateZ - 4, out.z));
+        if (Math.abs(out.z - p.z) < 3) out.x += p.x > 0 ? -10 : 10;
+        steer(from.position, dt);
+        push(out.subtract(p));
+        return;
+      }
+    }
+
     if (grab.held) {
       held += dt;
       device.held.add('grab');
-      const captain = near.find((e) => e instanceof Captain);
-      const target: Entity | undefined = captain ?? (lock && (near.length < 3 || held > 1.2) ? lock : near[0]) ?? lock;
+      const main = boss instanceof Controller && !boss.open ? near.find((e) => boss.links.includes(e as never)) : near.find((e) => e === boss);
+      const target: Entity | undefined = main ?? (lock && (near.length < 3 || held > 1.2) ? lock : near[0]) ?? lock;
       if (target && held > 0.35) {
         const at = target.center.clone();
         if (steer(at, dt) < sloppy + 0.02) device.held.delete('grab');
@@ -105,11 +127,36 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     if (wanted && ammo) {
       const off = steer(ammo.center, dt);
       if (off < 0.12 && grab.target && grab.canLift(grab.target)) device.held.add('grab');
-      walk(run.segment.boss ? null : goal(), dt);
-      if (run.segment.boss || near.length > 0) weave();
+      walk(goal(), dt);
+      if (near.length > 0) weave();
     } else {
       steer(goal().add(new Vector3(0, 1.5, 0)), dt);
       walk(goal(), dt);
+    }
+
+    /** Pull the broken Warden loose, then throw it over the side. */
+    function finish(warden: Warden): boolean {
+      if (grab.held === warden) {
+        held += dt;
+        const side = Math.sign(warden.position.x || 1);
+        steer(new Vector3(side * 60, 6, player.position.z), dt);
+        if (held < 2) device.held.add('grab');
+        device.move.x = device.move.y = 0;
+        return true;
+      }
+      if (held > 0) rest = 3;
+      held = 0;
+      rest -= dt;
+      if (rest > 0) {
+        // Let it fly.
+        device.move.x = device.move.y = 0;
+        return true;
+      }
+      const far = Vector3.Distance(warden.position, player.position);
+      const off = steer(warden.position, dt);
+      walk(far > 13 || !clear(warden.position) ? warden.position : null, dt);
+      if (far < 14 && off < 0.15 && (grab.tear.target || (grab.target === warden && Math.random() < 0.2))) device.held.add('grab');
+      return true;
     }
 
     /** Nobody stands still in a gunfight. */
@@ -120,12 +167,31 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       const length = Math.max(1, Math.hypot(device.move.x, device.move.y));
       device.move.x /= length;
       device.move.y /= length;
+      const deck = run?.layout.def.deck;
+      if (deck && Math.abs(player.position.x) > deck - 2.5) push(new Vector3(-player.position.x, 0, 0));
+    }
+
+    /** Straight in a direction of the world. */
+    function push(to: Vector3): void {
+      const length = Math.hypot(to.x, to.z) || 1;
+      const s = Math.sin(game.camera.yaw);
+      const c = Math.cos(game.camera.yaw);
+      device.move.x = (to.x * c - to.z * s) / length;
+      device.move.y = (to.x * s + to.z * c) / length;
     }
 
     function goal(): Vector3 {
+      if (boss) {
+        // Round the arena, on the far side of whoever holds it.
+        const { startZ } = run!.segment;
+        const wide = Math.min(13, (run!.layout.def.deck ?? 99) - 3);
+        const away = Math.atan2(player.position.x - boss.position.x, player.position.z - boss.position.z) + 0.5;
+        return new Vector3(Math.sin(away) * wide, 0, startZ + 24 + Math.cos(away) * 13);
+      }
       if (!run?.gate) return new Vector3(Math.sin((run?.time ?? 0) * 0.3) * 10, 0, (run?.segment.startZ ?? 0) + 22);
       if (run.gate.open) return new Vector3(0, 0, run.gate.z + 5);
-      return new Vector3(0, 0, run.gate.z - 12);
+      const next = run.gate.locks.find((l) => l.alive);
+      return new Vector3(next?.position.x ?? 0, 0, run.gate.z - 11);
     }
   };
 }

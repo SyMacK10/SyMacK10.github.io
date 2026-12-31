@@ -1,5 +1,7 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Beams } from '../combat/Beams';
 import type { Blasts } from '../combat/Blasts';
+import type { Fields } from '../combat/Fields';
 import type { Telegraphs } from '../combat/Telegraphs';
 import type { EventBus, GameEvents } from '../core/events';
 import { PROPS } from '../data';
@@ -8,6 +10,7 @@ import type { FlowField } from '../world/FlowField';
 import type { OrientedBox } from '../core/math';
 import { createEnemy } from './createEnemy';
 import type { Enemy, EnemyContext } from './Enemy';
+import type { Entity } from './Entity';
 import type { EntityWorld } from './EntityWorld';
 import type { ViewFactory } from './EntityView';
 import type { Player } from './Player';
@@ -20,8 +23,6 @@ const SHOT_SPACING = 0.45;
 /** Props heavier than this are walked around rather than pushed. */
 const OBSTACLE_WEIGHT = 150;
 const AGENT_RADIUS = 0.45;
-/** Reinforcements appear at roof height. */
-const DROP_HEIGHT = 15;
 
 /** Runs all enemies: shared pathing and turn-taking on shots. Who arrives when is up to the run. */
 export class EnemyDirector implements EnemyContext {
@@ -29,6 +30,8 @@ export class EnemyDirector implements EnemyContext {
   onCall: ((count: number, below: number) => boolean) | undefined;
   /** Closed doors and the like. */
   barriers: () => readonly OrientedBox[] = () => [];
+  /** Reinforcements appear this far up: at the roofs, or just under the ceiling. */
+  dropHeight = 15;
   private readonly enemies = new Set<Enemy>();
   private pathTimer = 0;
   private shotTimer = 0;
@@ -43,6 +46,9 @@ export class EnemyDirector implements EnemyContext {
     readonly projectiles: Projectiles,
     readonly blasts: Blasts,
     readonly telegraphs: Telegraphs,
+    readonly beams: Beams,
+    readonly fields: Fields,
+    readonly hit: (entity: Entity, damage: number) => void,
     private readonly events: EventBus<GameEvents>,
   ) {}
 
@@ -64,7 +70,7 @@ export class EnemyDirector implements EnemyContext {
 
   /** Bring one in from the rooftops. */
   dropIn(type: string, floor: Vector3): Enemy {
-    const enemy = this.spawn(type, floor.add(new Vector3(0, DROP_HEIGHT, 0)));
+    const enemy = this.spawn(type, floor.add(new Vector3(0, this.dropHeight, 0)));
     enemy.drop();
     return enemy;
   }
@@ -103,13 +109,15 @@ export class EnemyDirector implements EnemyContext {
     }
     for (const enemy of [...this.enemies]) {
       enemy.think(dt, this);
-      if (enemy.position.y < -10) enemy.die();
+      // Over the edge.
+      if (enemy.position.y < -10 && enemy.alive) this.hit(enemy, Infinity);
       if (enemy.expired || enemy.disposed) this.remove(enemy);
     }
   }
 
   remove(enemy: Enemy): void {
     this.enemies.delete(enemy);
+    this.fields.drop(enemy);
     if (!enemy.disposed) this.entities.remove(enemy);
   }
 
@@ -120,7 +128,7 @@ export class EnemyDirector implements EnemyContext {
 
   /** Is there open sky above this spot and nothing standing on it? */
   isClear(floor: Vector3): boolean {
-    const up = floor.add(new Vector3(0, DROP_HEIGHT, 0));
+    const up = floor.add(new Vector3(0, this.dropHeight, 0));
     return !this.physics.raycast(up, floor.add(new Vector3(0, 0.3, 0)), Layer.World | Layer.Prop | Layer.Enemy | Layer.Post);
   }
 }

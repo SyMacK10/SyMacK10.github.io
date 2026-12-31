@@ -3,5 +3,9 @@
   "agent": { "others": ["agent_parka"], "mesh": "trooper-armed", "skin": "trooper", "colors": { "suit": "#aeb6c0", "trim": "#c8322c", "hose": "#33383f", "visor": "#ff5a3c" } },
   "agent_parka": { "mesh": "parka-armed", "skin": "parka", "colors": { "suit": "#c4cad2", "trim": "#c8322c", "straps": "#4a4f58", "visor": "#ff5a3c" } },
   "riot": { "mesh": "bruiser", "skin": "bruiser", "colors": { "suit": "#3a3f48", "plates": "#d3d8de", "visor": "#ff4a30" } },
-  "captain": { "mesh": "boss-armed", "skin": "boss", "colors": { "plates": "#c8322c", "steel": "#d3d8de" } }
+  "captain": { "mesh": "boss-armed", "skin": "boss", "colors": { "plates": "#c8322c", "steel": "#d3d8de" } },
+  "marksman": { "mesh": "marksman-armed", "skin": "marksman", "colors": { "suit": "#4a515c", "plates": "#cfd5dc", "helmet": "#c8322c" } },
+  "suppressor": { "mesh": "suppressor", "skin": "suppressor", "colors": { "trim": "#c8322c", "visor": "#ff4a30" } },
+  "controller": { "mesh": "controller", "skin": "controller", "colors": { "trim": "#c8322c" } },
+  "commander": { "mesh": "commander-armed", "skin": "commander", "colors": { "suit": "#c4cad2", "trim": "#b3261f" } }
 }

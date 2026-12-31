@@ -1,13 +1,19 @@
 import type { Look } from '../assets/Cast';
 import type { RampDef } from '../world/LevelDef';
 import district1 from './district1.json';
+import district2 from './district2.json';
+import district3 from './district3.json';
+import district4 from './district4.json';
 import enemies from './enemies.json';
 import heat from './heat.json';
+import lab from './lab.json';
 import looks from './looks.json';
 import modifiers from './modifiers.json';
 import player from './player.json';
+import powers from './powers.json';
 import props from './props.json';
 import scenery from './scenery.json';
+import story from './story.json';
 
 export interface PartDef {
   size: number[];
@@ -32,6 +38,8 @@ export interface PropDef {
   restitution: number;
   /** Goes off when destroyed. */
   blast?: BlastDef;
+  /** Only a thrown body or an explosion can break it. */
+  armoured?: boolean;
   parts: PartDef[];
 }
 
@@ -73,8 +81,21 @@ export interface EnemyDef {
   bashKnock?: number;
   bashCooldown?: number;
   blast?: BlastDef;
-  boss?: typeof enemies.captain.boss;
+  /** Powers do not work within this distance of it. */
+  field?: number;
+  boss?: BossDef;
 }
+
+/** What every boss has. The rest of its numbers are up to its own class. */
+export interface BossDef {
+  name: string;
+  hint: string;
+  /** Most that one hit can take, so that no lucky throw ends a fight. */
+  maxHit: number;
+}
+export type CaptainStats = typeof enemies.captain.boss;
+export type ControllerStats = typeof enemies.controller.boss;
+export type CommanderStats = typeof enemies.commander.boss;
 
 export type WardenDef = typeof enemies.warden;
 export type PlayerDef = typeof player;
@@ -94,6 +115,10 @@ export interface BlockDef {
   props: Placed[];
   /** Type, x, z, and floor height if not the ground. */
   enemies: Placed[];
+  /** Cargo hanging from a crane: x, z, yaw. */
+  hoists?: number[][];
+  /** Things that happen at the same second every day. */
+  strikes?: StrikeDef[];
   /** Where reinforcements drop in: x, z. */
   spawns: number[][];
   /** Where the two locks sit on the gate at the far end: x, y. */
@@ -102,9 +127,37 @@ export interface BlockDef {
   mix: Record<string, number>;
 }
 
+/** An accident waiting to happen, `at` seconds after the player enters the block. */
+export interface StrikeDef {
+  at: number;
+  x: number;
+  z: number;
+  radius: number;
+  damage: number;
+}
+
+/** A track along the whole district, and when its trains come, in seconds from arriving there. */
+export interface TrainDef {
+  x: number;
+  way: number;
+  first: number;
+  every: number;
+}
+
+export type Theme = 'street' | 'subway' | 'yard' | 'bridge';
+
 export interface DistrictDef {
   name: string;
+  theme: Theme;
+  arrival: string;
   halfWidth: number;
+  /** Enemies kept on the player at no heat and at full heat. */
+  active: number[];
+  /** How much of the usual heat a takedown adds: later districts have more people in them. */
+  heatRate?: number;
+  trains?: TrainDef[];
+  /** Half the width of the floor, where it ends before the walls do. */
+  deck?: number;
   startLength: number;
   blockLength: number;
   blocksPerRun: number;
@@ -118,6 +171,8 @@ export interface SceneryDef {
   solid?: number[];
   /** Four thin legs at this spacing instead of one solid. */
   legs?: number[];
+  /** Thickness and height of those legs. */
+  legSize?: number[];
   post?: boolean;
   /** Offset of the pole from the middle of the model. */
   poleX?: number;
@@ -128,6 +183,29 @@ export interface ModifierDef {
   name: string;
   tree: 'gravity' | 'shared';
   text: string;
+  /** Has to be bought in the lab first. */
+  volume?: number;
+  /** Useless before this tier. */
+  tier?: number;
+}
+
+/** One tier of the power tree. Not tied to a district. */
+export interface PowerDef {
+  name: string;
+  verb: string;
+  maxLift: number;
+  /** Bodies lifted at once. */
+  hands: number;
+  text: string;
+}
+
+export interface LabDef {
+  id: string;
+  group: string;
+  name: string;
+  text: string;
+  /** Price of each level. */
+  costs: number[];
 }
 
 export const PROPS: Record<string, PropDef> = props;
@@ -136,7 +214,10 @@ export const WARDEN: WardenDef = enemies.warden;
 export const PLAYER: PlayerDef = player;
 export const HEAT: HeatDef = heat;
 export const SCENERY: Record<string, SceneryDef> = scenery;
-export const DISTRICT_1: DistrictDef = district1 as unknown as DistrictDef;
+export const DISTRICTS = [district1, district2, district3, district4] as unknown as DistrictDef[];
+export const POWERS: PowerDef[] = powers;
+export const LAB: LabDef[] = lab;
+export const STORY = story;
 export const MODIFIERS: ModifierDef[] = modifiers as ModifierDef[];
 
 export function lookup<T>(table: Record<string, T>, type: string, what: string): T {

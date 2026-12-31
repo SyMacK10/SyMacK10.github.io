@@ -31,6 +31,8 @@ interface Shot {
 export class Projectiles {
   /** Shots dodged through go back where they came from. */
   reflect = false;
+  /** A shot went through the player in the middle of a dodge. */
+  onDodged: (() => void) | undefined;
   private readonly live: Shot[] = [];
   private readonly pool: InstancedMesh[] = [];
   private readonly source: Mesh;
@@ -72,8 +74,10 @@ export class Projectiles {
       if (!shot.returned && this.touchesPlayer(end, player)) {
         if (player.dodging && this.reflect) {
           this.sendBack(shot);
+          this.onDodged?.();
           continue;
         }
+        if (player.dodging) this.onDodged?.();
         player.hurt(shot.damage);
         // A dodge lets the shot pass through rather than soaking it up.
         if (!player.dodging) shot.life = 0;
@@ -87,13 +91,14 @@ export class Projectiles {
     }
   }
 
-  /** Remove every shot near a point and say how many there were. */
-  absorb(center: Vector3, radius: number): number {
+  /** Stop every shot near a point, or send it back, and say how many there were. */
+  absorb(center: Vector3, radius: number, back = false): number {
     let n = 0;
     for (let i = this.live.length - 1; i >= 0; i--) {
       const { mesh, returned } = this.live[i];
       if (returned || Vector3.DistanceSquared(mesh.position, center) > radius * radius) continue;
-      this.recycle(i);
+      if (back) this.sendBack(this.live[i]);
+      else this.recycle(i);
       n++;
     }
     return n;

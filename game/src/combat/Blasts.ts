@@ -16,7 +16,7 @@ export interface Blast {
   hurtsPlayer?: number;
   /** Seconds until it goes off: chained barrels ripple rather than vanish at once. */
   delay?: number;
-  ignore?: Entity;
+  ignore?: Entity | ReadonlySet<Entity>;
 }
 
 const DEFAULT_PUSH = 13;
@@ -57,8 +57,9 @@ export class Blasts {
   private explode(b: Blast): void {
     this.events.emit('blast', { point: b.point, radius: b.radius, color: b.color });
     const push = b.push ?? DEFAULT_PUSH;
+    const spared = b.ignore instanceof Set ? (b.ignore as ReadonlySet<Entity>) : null;
     for (const e of [...this.entities.all]) {
-      if (e === b.ignore || e.disposed || e.held) continue;
+      if (e === b.ignore || spared?.has(e) || e.disposed || e.held) continue;
       const { center, half } = e.getBox();
       const away = center.subtract(b.point);
       const gap = Math.max(0, away.length() - Math.min(half.x, half.y, half.z));

@@ -9,6 +9,7 @@ import { Pack } from '../src/assets/Pack';
 import manifest from '../src/assets/pack.json';
 import { Tuning } from '../src/core/tuning';
 import { LOOKS } from '../src/data';
+import type { Profile } from '../src/run/Profile';
 import { Game } from '../src/Game';
 import type { ButtonAction } from '../src/input/bindings';
 import { InputManager, type DeviceSample, type InputDevice } from '../src/input/InputManager';
@@ -71,17 +72,25 @@ export interface HarnessOptions {
   seed?: number;
   room?: Partial<LevelDef>;
   cast?: Cast;
+  /** With progress come the scenes before a run and the lab after it. */
+  profile?: Profile;
+  /** Start here, with the powers that go with it. */
+  district?: number;
 }
 
-export async function createGame({ populate = false, seed, room, cast }: HarnessOptions = {}) {
+export async function createGame({ populate = false, seed, room, cast, profile, district }: HarnessOptions = {}) {
   const havok = await HavokPhysics({ wasmBinary });
   const scene = new Scene(new NullEngine());
   const device = new FakeDevice();
   const tuning = new Tuning();
   if (useCast && castPack) cast ??= new Cast(castPack, LOOKS);
-  const options = seed === undefined ? { pack, cast, room: { ...ROOM, ...room } } : { pack, cast, seed };
+  const options = seed === undefined ? { pack, cast, room: { ...ROOM, ...room } } : { pack, cast, seed, profile };
   const game = new Game(scene, havok, new InputManager([device]), tuning, options);
   if (populate || seed !== undefined) game.start();
+  if (district) {
+    game.setTier(district + 1);
+    game.travel(district);
+  }
   const run = (seconds: number, each?: () => void, dt = 1 / 60) => {
     for (let i = 0; i < Math.round(seconds / dt); i++) {
       each?.();

@@ -1,5 +1,5 @@
 import { TUNING_DEFS, TUNING_KEYS, type Tuning } from '../core/tuning';
-import { MODIFIERS } from '../data';
+import { DISTRICTS, MODIFIERS } from '../data';
 import type { Game } from '../Game';
 
 /** Tuning sliders and load test. Shown while paused, when the mouse is free. */
@@ -48,6 +48,18 @@ export class DebugPanel {
       if (left.length > 0) game.modifiers.add(left[Math.floor(Math.random() * left.length)].id);
     });
     this.button('Heat to 100', () => game.run?.heat.add(100));
+    this.button('Next power tier', () => game.setTier(game.tier + 1));
+    this.button('Skip to the next district', () => {
+      const { run } = game;
+      if (!run || run.district + 1 >= DISTRICTS.length || run.outcome) return;
+      game.setTier(run.district + 2);
+      game.travel(run.district + 1);
+    });
+    this.button('200 fragments', () => game.profile.earn(200));
+    this.button('Erase progress', () => {
+      game.profile.erase();
+      game.reset();
+    });
     this.button('New run', () => game.reset());
   }
 

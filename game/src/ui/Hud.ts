@@ -1,8 +1,11 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { clamp, clamp01 } from '../core/math';
+import { POWERS } from '../data';
+import { Boss } from '../entities/Boss';
 import type { Entity } from '../entities/Entity';
+import { PULLS } from '../abilities/TearLoose';
 import type { Game } from '../Game';
-import { PROMPTS } from '../input/bindings';
+import { PROMPTS, SLOT_LABELS } from '../input/bindings';
 import { RunScreens } from './RunScreens';
 import { el, setText } from './dom';
 
@@ -26,6 +29,8 @@ export class Hud {
   private readonly bannerTitle: HTMLDivElement;
   private readonly bannerText: HTMLDivElement;
   private readonly picks: HTMLDivElement;
+  private readonly slots: { root: HTMLDivElement; key: HTMLDivElement; fill: HTMLDivElement }[];
+  private readonly suppressed: HTMLDivElement;
   private readonly markers: HTMLDivElement[] = [];
   private readonly markerRoot: HTMLDivElement;
   private readonly fps: HTMLDivElement;
@@ -42,7 +47,7 @@ export class Hud {
   private started = false;
 
   constructor(
-    root: HTMLElement,
+    private readonly root: HTMLElement,
     private readonly game: Game,
     private readonly getFps: () => number,
   ) {
@@ -50,6 +55,8 @@ export class Hud {
     this.wipe = el('div', 'wipe', root);
     this.markerRoot = el('div', 'markers', root);
     this.reticle = el('div', 'reticle', root);
+    this.suppressed = el('div', 'suppressed', root);
+    this.suppressed.textContent = 'Powers blocked: leave the field';
 
     const status = el('div', 'status', root);
     this.picks = el('div', 'picks', status);
@@ -59,6 +66,18 @@ export class Hud {
     const health = el('div', 'health', status);
     health.setAttribute('aria-label', 'Health');
     this.healthFill = el('div', 'health-fill', health);
+
+    const slots = el('div', 'slots', root);
+    this.slots = POWERS.map(({ name }) => {
+      const slot = document.createElement('div');
+      const fill = document.createElement('i');
+      const key = document.createElement('div');
+      const label = document.createElement('div');
+      label.textContent = name;
+      slot.append(fill, key, label);
+      slots.append(slot);
+      return { root: slot, key, fill: fill as unknown as HTMLDivElement };
+    });
 
     const top = el('div', 'top', root);
     this.objective = el('div', 'objective', top);
@@ -90,6 +109,16 @@ export class Hud {
           ? 'ready'
           : 'heavy'
         : 'idle';
+    this.suppressed.hidden = !game.suppressed;
+    if (game.suppressed) this.reticle.dataset.state = 'heavy';
+    this.slots.forEach(({ root, key, fill }, i) => {
+      const ability = game.abilities.get(i);
+      root.hidden = !ability;
+      if (!ability) return;
+      setText(key, SLOT_LABELS[input.device][i]);
+      fill.style.transform = `scaleY(${ability.ready})`;
+      root.dataset.state = game.suppressed ? 'blocked' : ability.active ? 'active' : ability.ready >= 1 ? 'ready' : 'waiting';
+    });
     this.healthFill.style.transform = `scaleX(${player.health / player.maxHealth})`;
     this.healthFill.dataset.low = String(player.health / player.maxHealth < 0.35);
     if (player.health < this.lastHealth) this.hurtAmount = 1;
@@ -112,8 +141,10 @@ export class Hud {
       this.fps.textContent = `${Math.round(this.getFps())} FPS · ${game.entities.all.size} bodies`;
     }
 
-    setText(this.prompts, PROMPTS[input.device]);
+    const { base, tiers, end } = PROMPTS[input.device];
+    setText(this.prompts, [base, ...tiers.slice(0, game.tier - 1), end].join(' · '));
     this.prompts.hidden = game.run !== null && game.run.phase !== 'play';
+    this.root.dataset.phase = game.run?.phase ?? 'play';
     this.screens.update();
     this.pauseNotice.hidden = !game.paused;
     const resume = input.device === 'gamepad' ? 'Press Menu' : 'Click';
@@ -123,7 +154,7 @@ export class Hud {
   private updateRun(dt: number): void {
     const { run, modifiers } = this.game;
     this.heat.hidden = this.objective.hidden = !run;
-    this.boss.hidden = !run?.captain;
+    this.boss.hidden = !run?.boss || run.boss.disposed;
     if (!run) return;
     const heat = run.heat.value;
     this.heatFill.style.transform = `scaleX(${run.heat.share})`;
@@ -133,11 +164,13 @@ export class Hud {
     this.objective.hidden = run.objective === '';
     setText(this.picks, modifiers.list.map((m) => m.name).join(' · '));
 
-    const { captain } = run;
-    if (captain) {
-      setText(this.bossName, captain.def.boss?.name ?? '');
-      this.bossFill.style.transform = `scaleX(${captain.health / captain.maxHealth})`;
-      this.boss.dataset.open = String(captain.staggered);
+    const { boss } = run;
+    if (boss) {
+      setText(this.bossName, boss.info.name);
+      // Once the Warden is down, the bar counts the pulls that are still needed.
+      const left = boss instanceof Boss || !boss.broken ? boss.health / boss.maxHealth : 1 - boss.pulled / PULLS;
+      this.bossFill.style.transform = `scaleX(${left})`;
+      this.boss.dataset.open = String(boss.open);
     }
 
     if (run.banner.id !== this.lastBanner) {
@@ -147,7 +180,7 @@ export class Hud {
       this.bannerText.textContent = run.banner.text;
     }
     if (!this.game.paused && run.phase === 'play') this.bannerTimer -= dt;
-    const visible = run.phase === 'play' && !run.outcome;
+    const visible = run.phase === 'play' && !run.settled;
     this.banner.style.opacity = visible ? String(clamp01(this.bannerTimer * 2)) : '0';
   }
 

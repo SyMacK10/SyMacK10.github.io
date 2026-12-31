@@ -10,5 +10,17 @@
   { "id": "siphon", "name": "Siphon", "tree": "shared", "text": "Takedowns restore 5 health." },
   { "id": "bowl", "name": "Bowling", "tree": "shared", "text": "Dodging through enemies knocks them over." },
   { "id": "reflect", "name": "Return to sender", "tree": "shared", "text": "Shots you dodge through fly back at the shooter." },
-  { "id": "cool", "name": "Cool head", "tree": "shared", "text": "Takedowns no longer raise heat." }
+  { "id": "cool", "name": "Cool head", "tree": "shared", "text": "Takedowns no longer raise heat." },
+  { "id": "meteor", "name": "Meteor", "tree": "gravity", "text": "Throws made while you are off the ground hit the floor like a bomb.", "volume": 1 },
+  { "id": "boomerang", "name": "Boomerang", "tree": "gravity", "text": "Objects you throw fly back to you after their first hit.", "volume": 1 },
+  { "id": "shatter", "name": "Shatter", "tree": "gravity", "text": "A thrown object that breaks bursts into fragments.", "volume": 1 },
+  { "id": "spike", "name": "Spike", "tree": "gravity", "text": "Burst drives your orbiting debris into the body you hold. An object is armed by it instead.", "volume": 2, "tier": 2 },
+  { "id": "aftershock", "name": "Aftershock", "tree": "gravity", "text": "Every ring blast goes off a second time.", "volume": 2, "tier": 2 },
+  { "id": "mirror", "name": "Mirror", "tree": "gravity", "text": "Your debris sends shots back instead of just stopping them.", "volume": 2, "tier": 2 },
+  { "id": "undertow", "name": "Undertow", "tree": "gravity", "text": "Tapping burst pulls enemies to your feet instead of shoving them away.", "volume": 3, "tier": 2 },
+  { "id": "tow", "name": "Tow line", "tree": "gravity", "text": "Thrown bodies drag along the light enemies they pass.", "volume": 3 },
+  { "id": "wind", "name": "Second wind", "tree": "shared", "text": "Once per district, a fatal hit leaves you standing and blows everything back.", "volume": 4 },
+  { "id": "updraft", "name": "Updraft", "tree": "shared", "text": "Dodging in the air throws you upwards.", "volume": 4 },
+  { "id": "breaker", "name": "Gate breaker", "tree": "shared", "text": "Each lock you break restores 15 health.", "volume": 4 },
+  { "id": "blink", "name": "Slow blink", "tree": "shared", "text": "Dodging through a shot slows the world for a moment.", "volume": 4 }
 ]

@@ -167,7 +167,7 @@ describe('input', () => {
 });
 
 describe('ability slots', () => {
-  const stub = () => ({ id: 'x', press: vi.fn(), release: vi.fn(), update: vi.fn(), cancel: vi.fn() }) satisfies Ability;
+  const stub = () => ({ id: 'x', ready: 1, active: false, press: vi.fn(), release: vi.fn(), update: vi.fn(), cancel: vi.fn() }) satisfies Ability;
   it('drives each of the four slots from its own action', () => {
     const slots = new AbilitySlots();
     expect(slots.count).toBe(4);

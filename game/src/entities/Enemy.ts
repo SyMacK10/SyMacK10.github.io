@@ -4,7 +4,9 @@ import { PhysicsShapeCapsule } from '@babylonjs/core/Physics/v2/physicsShape';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Pose } from '../anim/Rig';
 import { gait } from '../anim/gait';
+import type { Beams } from '../combat/Beams';
 import type { Blasts } from '../combat/Blasts';
+import type { Fields } from '../combat/Fields';
 import type { Telegraphs } from '../combat/Telegraphs';
 import type { EnemyDef } from '../data';
 import { clamp, wrapAngle } from '../core/math';
@@ -26,6 +28,8 @@ export interface EnemyContext {
   projectiles: Projectiles;
   blasts: Blasts;
   telegraphs: Telegraphs;
+  beams: Beams;
+  fields: Fields;
   /** Limits how many enemies fire at once, so a crowd is survivable. */
   requestShot(): boolean;
   /** Give `enemy` something to hide behind. */
@@ -33,6 +37,9 @@ export interface EnemyContext {
   /** Ask for reinforcements; false if there are plenty already. */
   call(count: number, below: number): boolean;
   thud(point: Vector3, strength: number): void;
+  spawn(type: string, floor: Vector3): Enemy;
+  /** Whether a blast or bullet of this strength breaks or kills it is up to the game. */
+  hit(entity: Entity, damage: number): void;
 }
 
 /** `drop` is the fall from the rooftops that reinforcements arrive by. */

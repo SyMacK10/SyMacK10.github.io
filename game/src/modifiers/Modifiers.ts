@@ -8,7 +8,9 @@ import { GRAVITY, Layer } from '../physics/PhysicsWorld';
 
 export type ModifierId =
   | 'crush' | 'volatile' | 'ricochet' | 'echo' | 'well' | 'hang' | 'slip' | 'soak'
-  | 'siphon' | 'bowl' | 'reflect' | 'cool';
+  | 'siphon' | 'bowl' | 'reflect' | 'cool'
+  | 'meteor' | 'boomerang' | 'shatter' | 'spike' | 'aftershock' | 'mirror' | 'undertow' | 'tow'
+  | 'wind' | 'updraft' | 'breaker' | 'blink';
 
 const CRUSH_TIME = 1.5;
 const CRUSH = { radius: 5, damage: 120 };
@@ -22,6 +24,14 @@ const HANG_FALL = 1.8;
 const SLIP = { boost: 1.65, time: 1.6 };
 const SOAK = { range: 2.4, power: 0.3, max: 3 };
 const SIPHON = 5;
+const METEOR = { radius: 4.5, damage: 100 };
+const SHATTER = { radius: 4.5, damage: 70 };
+const TOW = { range: 2, weight: 100, share: 0.85 };
+const WIND = { radius: 10, damage: 60, health: 35 };
+const BREAKER = 15;
+const BLINK = { time: 0.9, speed: 0.35 };
+/** Where a boomerang ends up, in front of the player. */
+const RETURN_REACH = 2.5;
 const BOWL = { range: 1.6, weight: 200, speed: 11 };
 
 /** The picks of one run. Each bends a verb; none only makes a number bigger. */
@@ -29,11 +39,12 @@ export class Modifiers {
   private readonly active = new Set<ModifierId>();
   private slip = 0;
   /** Launches decided in the middle of a collision, made once the step is over. */
-  private bounces: { entity: Entity; target: Entity }[] = [];
+  private bounces: { entity: Entity; target: () => Vector3 | null; share: number }[] = [];
 
   constructor(private readonly game: Game) {
     const { events } = game;
-    events.on('throw', ({ entity, target }) => {
+    events.on('throw', ({ entity, others, target }) => {
+      if (this.has('meteor') && !game.player.grounded) for (const e of [entity, ...others]) e.spent.add('falling');
       if (this.has('slip')) this.slip = SLIP.time;
       if (this.has('echo')) this.echo(entity, target);
       if (this.has('crush') && game.grab.heldFor >= CRUSH_TIME) entity.spent.add('charged');
@@ -44,12 +55,28 @@ export class Modifiers {
     events.on('impact', ({ a, b, point }) => {
       for (const [thrown, other] of [[a, b], [b, a]] as const) if (thrown?.thrown) this.onLand(thrown, other, point);
     });
-    events.on('death', ({ kind }) => {
+    events.on('death', ({ kind, entity }) => {
       if (kind === 'enemy' && this.has('siphon')) game.player.heal(SIPHON);
+      if (kind === 'prop' && entity?.thrown && this.has('shatter')) game.blasts.add({ point: entity.center, ...SHATTER, color: 'dust', ignore: entity });
     });
+    events.on('gate', () => {
+      if (this.has('breaker')) game.player.heal(BREAKER);
+    });
+    game.projectiles.onDodged = () => {
+      if (this.has('blink')) this.blink = BLINK.time;
+    };
+    game.player.onFatal = () => this.secondWind();
   }
 
   private soaked = 1;
+  private blink = 0;
+  private winded = false;
+  private relief = 0;
+
+  /** How fast time runs. */
+  get pace(): number {
+    return this.blink > 0 ? BLINK.speed : 1;
+  }
 
   get list(): ModifierDef[] {
     return MODIFIERS.filter((m) => this.active.has(m.id as ModifierId));
@@ -72,24 +99,39 @@ export class Modifiers {
 
   clear(): void {
     this.active.clear();
+    this.blink = 0;
+    this.winded = false;
+    this.relief = 0;
     this.bounces = [];
     this.slip = 0;
     this.soaked = 1;
     this.game.projectiles.reflect = false;
   }
 
+  /** A new district: what works once in each works again. */
+  refresh(): void {
+    this.winded = false;
+    this.bounces = [];
+  }
+
   update(dt: number): void {
     const { player, grab, projectiles } = this.game;
     this.slip = Math.max(0, this.slip - dt);
     player.boost = this.slip > 0 ? SLIP.boost : 1;
+    this.blink = Math.max(0, this.blink - dt / BLINK.speed);
+    if (this.relief > 0) player.heal(this.relief);
+    this.relief = 0;
+    player.airLift = this.has('updraft');
+    if (this.has('tow')) this.tow();
     player.maxFall = this.has('hang') && grab.held ? HANG_FALL : Infinity;
     if (this.has('soak') && grab.held) {
       const n = projectiles.absorb(grab.held.center, SOAK.range);
       this.soaked = Math.min(SOAK.max, this.soaked + n * SOAK.power);
     }
     if (this.has('bowl') && player.dodging) this.bowl();
-    for (const { entity, target } of this.bounces) {
-      if (!entity.disposed && target.alive) this.sling(entity, target.center, 0.9);
+    for (const { entity, target, share } of this.bounces) {
+      const to = target();
+      if (!entity.disposed && to) this.sling(entity, to, share);
     }
     this.bounces = [];
   }
@@ -103,10 +145,48 @@ export class Modifiers {
     if (this.has('volatile') && entity.kind === 'enemy' && once('volatile')) {
       blasts.add({ point, ...VOLATILE, color: 'fire' });
     }
+    if (entity.spent.has('falling') && once('meteor')) {
+      blasts.add({ point, ...METEOR, color: 'fire', ignore: entity });
+    }
     if (this.has('well') && once('well')) this.well(entity, point);
     if (this.has('ricochet') && other?.kind === 'enemy' && once('ricochet')) {
       const next = this.nearestEnemy(point, RICOCHET_RANGE, (e) => e !== other && e !== entity);
-      if (next) this.bounces.push({ entity, target: next });
+      if (next) {
+        this.bounces.push({ entity, target: () => (next.alive ? next.center : null), share: 0.9 });
+        return;
+      }
+    }
+    if (this.has('boomerang') && entity.kind === 'prop' && other !== undefined && once('boomerang')) {
+      const { player, camera } = this.game;
+      const back = () => player.position.add(new Vector3(camera.forward.x, 0, camera.forward.z).normalize().scaleInPlace(RETURN_REACH));
+      this.bounces.push({ entity, target: back, share: 0.55 });
+    }
+  }
+
+  private secondWind(): boolean {
+    if (!this.has('wind') || this.winded) return false;
+    this.winded = true;
+    const { player, blasts } = this.game;
+    // On the next step, once the hit has been counted.
+    this.relief = WIND.health;
+    blasts.add({ point: player.position, radius: WIND.radius, damage: WIND.damage, push: 20, color: 'gravity' });
+    return true;
+  }
+
+  /** Whoever is close to a flying body goes with it. */
+  private tow(): void {
+    const { entities, director } = this.game;
+    for (const body of entities.all) {
+      if (!body.thrown || body.spent.has('towed')) continue;
+      const v = body.velocity();
+      if (v.lengthSquared() < 100) continue;
+      for (const e of director.list) {
+        if (e === body || !e.alive || e.held || e.thrown || e.mass > TOW.weight || !e.liftable) continue;
+        if (Vector3.Distance(e.center, body.center) > TOW.range) continue;
+        e.tumble();
+        e.launch(v.scale(TOW.share).addInPlaceFromFloats(0, 2, 0), Vector3.Zero(), 0);
+        e.spent.add('towed');
+      }
     }
   }
 

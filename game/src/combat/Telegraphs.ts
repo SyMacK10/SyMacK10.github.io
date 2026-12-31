@@ -7,6 +7,9 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
+/** Violet is a memory: it has not happened yet today. */
+export type MarkKind = 'warning' | 'memory';
+
 interface Mark {
   rim: Mesh;
   fill: Mesh;
@@ -22,27 +25,34 @@ const LIFT = 0.07;
 export class Telegraphs {
   private live: Mark[] = [];
   private readonly pool: { rim: Mesh; fill: Mesh }[] = [];
-  private readonly material: StandardMaterial;
+  private readonly materials: Record<MarkKind, StandardMaterial>;
 
   constructor(private readonly scene: Scene) {
-    const m = new StandardMaterial('telegraph', scene);
-    m.disableLighting = true;
-    m.emissiveColor = new Color3(1, 0.16, 0.1);
-    m.alpha = 0.5;
-    m.transparencyMode = Material.MATERIAL_ALPHABLEND;
-    m.backFaceCulling = false;
-    m.zOffset = -2;
-    this.material = m;
+    const material = (name: string, color: Color3) => {
+      const m = new StandardMaterial(name, scene);
+      m.disableLighting = true;
+      m.emissiveColor = color;
+      m.alpha = 0.5;
+      m.transparencyMode = Material.MATERIAL_ALPHABLEND;
+      m.backFaceCulling = false;
+      m.zOffset = -2;
+      return m;
+    };
+    this.materials = {
+      warning: material('telegraph', new Color3(1, 0.16, 0.1)),
+      memory: material('telegraph-memory', new Color3(0.66, 0.36, 1)),
+    };
   }
 
   get count(): number {
     return this.live.length;
   }
 
-  add(ground: Vector3, radius: number, seconds: number, onEnd: () => void): void {
+  add(ground: Vector3, radius: number, seconds: number, onEnd: () => void, kind: MarkKind = 'warning'): void {
     const { rim, fill } = this.pool.pop() ?? this.build();
     for (const mesh of [rim, fill]) {
       mesh.setEnabled(true);
+      mesh.material = this.materials[kind];
       mesh.position.copyFrom(ground);
       mesh.position.y += LIFT;
     }
@@ -83,7 +93,6 @@ export class Telegraphs {
     const fill = CreateDisc('mark-fill', { radius: 1, tessellation: 36 }, this.scene);
     fill.rotation.x = Math.PI / 2;
     for (const mesh of [rim, fill]) {
-      mesh.material = this.material;
       mesh.isPickable = false;
     }
     return { rim, fill };

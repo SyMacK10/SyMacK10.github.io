@@ -34,6 +34,9 @@ export class Feel {
     };
     events.on('thud', (e) => quake(e.point, e.strength * 0.9));
     events.on('blast', (e) => quake(e.point, e.color === 'gravity' ? 0.45 : 0.75));
+    events.on('shove', () => camera.addShake(0.25));
+    events.on('singularity', (e) => camera.addShake(e.on ? 0.5 : 0.7));
+    events.on('train', () => camera.addShake(0.3));
     events.on('yank', (e) => quake(e.point, 0.35));
   }
 

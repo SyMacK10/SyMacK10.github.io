@@ -1,0 +1,26 @@
+{
+  "wakes": [
+    ["You were on your way to work. Then the street tilted.", "Now your hands are humming, and people in white armour are running at you."],
+    ["Same street. Same sunlight. You remember dying.", "Nobody else does."],
+    ["There are tally marks on the inside of your wrist.", "More than you can account for. They are in your handwriting."],
+    ["A cold room. Someone counting backwards.", "Someone else was holding your hand."],
+    ["The voice was reading from a card. It had your name on it, and a number.", "The number was not one. It was sixty-one."],
+    ["There was a machine in that room. It took the weight out of things.", "It was never meant to leave any of it behind in a person."],
+    ["Nobody pushed you in. You have gone over it again and again.", "The door was open, and you walked through it."],
+    ["Someone was already inside when the machine came on.", "You went in to pull them out."],
+    ["You had them by the hand. Then the hand let go.", "The day has been starting over ever since."],
+    ["The agency does not reset the day. It wakes up in it too, one step behind you.", "That is why they are always already here."],
+    ["Whoever was in that room is still in it. The day resets because they are holding it shut.", "The bridge is where it ends. Nothing they built works past the last tower."]
+  ],
+  "again": [
+    ["Again."],
+    ["Same street. You know what happens next."],
+    ["The light changes. The bus stalls. Here they come."]
+  ],
+  "logs": [
+    ["The captain had a schedule in his pocket. Your name is on every page, one day after another, all with the same date.", "A line in the captain's notes: subject is quicker each time. Subject may be remembering."],
+    ["The controller's screen shows this platform, live, from forty-one angles. The recording started before you fainted.", "An old recording. You are signing a form. You look calm."],
+    ["The commander's field is the machine from the cold room, cut down to fit on a man's back.", "Stencilled inside the housing: UNIT 1 STILL OCCUPIED. DO NOT POWER DOWN."]
+  ],
+  "ending": ["The Warden goes over the side, and the noise stops.", "Behind you the day tries to start again. It gets as far as the last tower.", "You still remember all of it: the room, the machine, and whose hand it was.", "They are still in there. Now you know the way back."]
+}

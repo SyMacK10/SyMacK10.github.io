@@ -11,6 +11,7 @@ import packUrl from './assets/pack.bin?url';
 import { Tuning } from './core/tuning';
 import { LOOKS } from './data';
 import { Game } from './Game';
+import { Profile } from './run/Profile';
 import { GamepadDevice } from './input/GamepadDevice';
 import { InputManager } from './input/InputManager';
 import { KeyboardMouseDevice } from './input/KeyboardMouseDevice';
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
   const tuning = new Tuning(store);
   const gamepad = new GamepadDevice(() => tuning.get('stickSensitivity'));
   const input = new InputManager([new KeyboardMouseDevice(canvas), gamepad]);
-  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast });
+  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast, profile: new Profile(store) });
   setupRendering(game, atlasUrl);
   if (people) dressCast(people.cast, game.materials, people.pictures);
   game.start();

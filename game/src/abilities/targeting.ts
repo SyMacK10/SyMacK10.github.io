@@ -1,7 +1,28 @@
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { angleToBox } from '../core/math';
 import type { Entity } from '../entities/Entity';
 import { Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
+
+/** Where the reticle points when it is over nothing. */
+const OPEN_AIM_DISTANCE = 45;
+const AIMABLE = Layer.World | Layer.Post | Layer.Prop | Layer.Enemy | Layer.Guard | Layer.Giant;
+
+export interface Aimer {
+  camera: { position: Vector3; forward: Vector3 };
+  player: { position: Vector3 };
+  physics: PhysicsWorld;
+}
+
+/** World point under the reticle, ignoring whatever is between the camera and the player. */
+export function aimPoint({ camera, player, physics }: Aimer, from: Vector3, ignore?: Entity): Vector3 {
+  const depth = Math.max(0, Vector3.Dot(player.position.subtract(camera.position), camera.forward));
+  const start = camera.position.add(camera.forward.scale(depth));
+  const far = start.add(camera.forward.scale(OPEN_AIM_DISTANCE));
+  const point = physics.raycast(start, far, AIMABLE, ignore?.body)?.point ?? far;
+  // Something closer than the body itself would send the throw backwards; fire straight instead.
+  const ahead = Vector3.Dot(point.subtract(from), camera.forward);
+  return ahead > 0.5 ? point : from.add(camera.forward.scale(OPEN_AIM_DISTANCE));
+}
 
 export interface AimQuery {
   origin: Vector3;

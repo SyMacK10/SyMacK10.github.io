@@ -28,6 +28,9 @@ export const HEIGHT_RANGE = [0.93, 1.07] as const;
 /** Bones that do not take part in a change of build, or only partly. */
 const STEADY: Record<string, number> = { head: 0, neck: 0.3, hand: 0.4, foot: 0.4, toes: 0.4 };
 
+/** Without the downloaded people, these fill in with a body that is there. */
+const STAND_INS: Record<string, string> = { marksman: 'agent', suppressor: 'riot', controller: 'agent', commander: 'captain' };
+
 /** Everyone in the game: bodies, animations and how each kind of character is dressed. */
 export class Cast {
   readonly rig: Rig;
@@ -78,7 +81,7 @@ export class Cast {
     let out = this.built.get(model);
     if (!out) {
       const look = this.looks.get(model);
-      out = this.pack.vertexData(look?.mesh ?? model);
+      out = this.pack.vertexData(look?.mesh ?? STAND_INS[model] ?? model);
       const build = look?.build ?? 1;
       if (build !== 1) {
         out = out.clone();
