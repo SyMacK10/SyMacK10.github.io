@@ -1,41 +1,105 @@
 {
   "crate": {
-    "weight": 20,
-    "health": 150,
-    "friction": 0.6,
-    "restitution": 0.15,
-    "color": [0.72, 0.56, 0.36],
-    "parts": [{ "size": [0.9, 0.9, 0.9], "offset": [0, 0, 0] }]
+    "model": "crate",
+    "weight": 20, "health": 150, "friction": 0.6, "restitution": 0.15,
+    "parts": [{ "size": [1, 0.88, 1], "offset": [0, 0, 0] }]
+  },
+  "carton": {
+    "model": "carton",
+    "weight": 10, "health": 60, "friction": 0.6, "restitution": 0.15,
+    "parts": [{ "size": [0.76, 0.84, 0.76], "offset": [0, 0, 0] }]
   },
   "heavyCrate": {
-    "weight": 160,
-    "health": 600,
-    "friction": 0.7,
-    "restitution": 0.05,
-    "color": [0.45, 0.4, 0.36],
-    "parts": [{ "size": [1.4, 1.4, 1.4], "offset": [0, 0, 0] }]
+    "model": "crate", "scale": 1.4, "tint": [0.62, 0.62, 0.7],
+    "weight": 160, "health": 600, "friction": 0.7, "restitution": 0.05,
+    "parts": [{ "size": [1.4, 1.23, 1.4], "offset": [0, 0, 0] }]
   },
   "bench": {
-    "weight": 60,
-    "health": 350,
-    "friction": 0.6,
-    "restitution": 0.1,
-    "color": [0.36, 0.6, 0.55],
-    "parts": [
-      { "size": [2.2, 0.15, 0.6], "offset": [0, 0.225, 0] },
-      { "size": [0.15, 0.45, 0.5], "offset": [-0.85, -0.075, 0] },
-      { "size": [0.15, 0.45, 0.5], "offset": [0.85, -0.075, 0] }
-    ]
+    "model": "bench",
+    "weight": 60, "health": 350, "friction": 0.6, "restitution": 0.1,
+    "parts": [{ "size": [2, 0.5, 0.75], "offset": [0, 0, 0] }]
+  },
+  "barrier": {
+    "model": "barrier",
+    "weight": 90, "health": 500, "friction": 0.7, "restitution": 0.05,
+    "parts": [{ "size": [2, 0.87, 0.48], "offset": [0, 0, 0] }]
+  },
+  "hydrant": {
+    "model": "hydrant",
+    "weight": 45, "health": 300, "friction": 0.6, "restitution": 0.1,
+    "parts": [{ "size": [0.5, 1.1, 0.5], "offset": [0, 0, 0], "round": true }]
+  },
+  "table": {
+    "model": "table",
+    "weight": 30, "health": 160, "friction": 0.6, "restitution": 0.1,
+    "parts": [{ "size": [1.6, 0.64, 1.2], "offset": [0, 0, 0] }]
+  },
+  "barrel": {
+    "model": "barrel",
+    "weight": 40, "health": 220, "friction": 0.5, "restitution": 0.2,
+    "parts": [{ "size": [0.78, 0.8, 0.78], "offset": [0, 0, 0], "round": true }]
+  },
+  "fuel": {
+    "model": "fuel",
+    "weight": 45, "health": 40, "friction": 0.5, "restitution": 0.1,
+    "blast": { "radius": 5, "damage": 130 },
+    "parts": [{ "size": [0.74, 1.05, 0.74], "offset": [0, 0, 0], "round": true }]
+  },
+  "pallet": {
+    "model": "pallet", "scale": 0.6,
+    "weight": 35, "health": 180, "friction": 0.6, "restitution": 0.1,
+    "parts": [{ "size": [1.92, 0.24, 1.92], "offset": [0, 0, 0] }]
+  },
+  "dumpster": {
+    "model": "dumpster",
+    "weight": 340, "health": 2500, "friction": 0.8, "restitution": 0.05,
+    "parts": [{ "size": [2.8, 1.5, 1.7], "offset": [0, 0, 0] }]
   },
   "car": {
-    "weight": 1400,
-    "health": 6000,
-    "friction": 0.8,
-    "restitution": 0.05,
-    "color": [0.3, 0.4, 0.62],
+    "model": "car_sedan",
+    "weight": 1400, "health": 6000, "friction": 0.8, "restitution": 0.05,
     "parts": [
-      { "size": [1.9, 0.8, 4.4], "offset": [0, -0.25, 0] },
-      { "size": [1.7, 0.65, 2.2], "offset": [0, 0.475, -0.2] }
+      { "size": [1.95, 1.05, 4.6], "offset": [0, -0.39, 0] },
+      { "size": [1.65, 0.78, 2.3], "offset": [0, 0.5, -0.2] }
     ]
+  },
+  "hatchback": {
+    "model": "car_hatchback",
+    "weight": 1200, "health": 6000, "friction": 0.8, "restitution": 0.05,
+    "parts": [
+      { "size": [1.95, 1.05, 3.95], "offset": [0, -0.39, 0] },
+      { "size": [1.65, 0.78, 2.2], "offset": [0, 0.5, -0.4] }
+    ]
+  },
+  "taxi": {
+    "model": "car_taxi",
+    "weight": 1400, "health": 6000, "friction": 0.8, "restitution": 0.05,
+    "parts": [
+      { "size": [1.95, 1.05, 4.6], "offset": [0, -0.55, 0] },
+      { "size": [1.65, 0.78, 2.3], "offset": [0, 0.35, -0.2] }
+    ]
+  },
+  "police": {
+    "model": "car_police",
+    "weight": 1400, "health": 6000, "friction": 0.8, "restitution": 0.05,
+    "parts": [
+      { "size": [1.95, 1.05, 4.6], "offset": [0, -0.5, 0] },
+      { "size": [1.65, 0.78, 2.3], "offset": [0, 0.4, -0.2] }
+    ]
+  },
+  "riotShield": {
+    "model": "riot_shield",
+    "weight": 15, "health": 260, "friction": 0.5, "restitution": 0.1,
+    "parts": [{ "size": [1, 1.36, 0.12], "offset": [0, 0, 0] }]
+  },
+  "captainShield": {
+    "model": "captain_shield",
+    "weight": 40, "health": 700, "friction": 0.5, "restitution": 0.1,
+    "parts": [{ "size": [1.74, 2.2, 0.18], "offset": [0, 0, 0] }]
+  },
+  "lock": {
+    "model": "lock",
+    "health": 240, "friction": 0.5, "restitution": 0.2,
+    "parts": [{ "size": [1.2, 1.2, 0.4], "offset": [0, 0, 0] }]
   }
 }

@@ -1,14 +1,23 @@
-# Grab and Launch: milestone 1
+# Grab and Launch: District 1
 
-Third-person browser game on Babylon.js, Havok, TypeScript and Vite. One grey-box plaza.
+Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape one city district: throw things at gate locks, pick a modifier after each block, beat the Riot Captain.
 
 ```sh
 cd game
 npm install
+npm run characters   # once: download and convert the characters
 npm run dev      # play at the printed URL
 npm test         # headless, against real Havok physics
 npm run build    # static files in dist/, works from any sub-path
 ```
+
+## A run
+
+1. Three of four street blocks in random order, then the boss square.
+2. Each block ends at a gate held by two red locks. Only thrown bodies break them.
+3. Past the first two gates: choose one of three modifiers and get 35 health back.
+4. Heat rises with time and takedowns and brings more enemies. At 100 the Warden comes and cannot be hurt.
+5. At zero health the run ends. Nothing carries over yet.
 
 ## Controls
 
@@ -18,26 +27,53 @@ npm run build    # static files in dist/, works from any sub-path
 | Grab, release to launch | Left click | RT |
 | Jump | Space | A |
 | Dodge (no damage while it lasts) | Shift | B |
+| Choose a card | Mouse or A / D, then click; or 1 to 3 | Left stick, then A |
 | Pause | Esc | Menu |
 
-Pausing frees the mouse and shows the tuning sliders, the load test and a room reset. Slider values are saved.
+Pausing frees the mouse and shows the tuning sliders and test buttons: load test, break locks, random modifier, full heat, new run. Under them, the hero's height, build and colours. All of it is saved in the browser.
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
-| `src/data/*.json` | Enemy, prop, player and plaza stats |
+| `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, and the district with its blocks |
+| `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending |
+| `src/world/` | Turns block data into a level; gates; enemy pathing |
+| `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
+| `src/abilities/` | Ability interface and four slots; `GrabAbility` fills the first |
+| `src/modifiers/Modifiers.ts` | What each modifier does |
+| `src/combat/` | Explosions and warning rings |
+| `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page |
+| `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |
-| `src/abilities/Ability.ts` | Ability interface and the four slots; `GrabAbility` fills the first |
-| `src/core/events.ts` | `grab`, `throw`, `impact`, `death` |
-| `src/core/tuning.ts` | Slider definitions and defaults |
+| `src/core/events.ts` | Everything the game announces: grab, throw, impact, death and more |
 | `src/Game.ts` | The simulation, with no DOM access |
-| `src/main.ts` | Page wiring: renderer, pointer lock, pause |
+| `tests/bot.ts` | A scripted player, for finding stuck enemies and checking difficulty |
 
 ## Extending
 
-- **New prop:** add an entry to `props.json` and place it in `plaza.json`. With a `weight` it is a grabbable body; without one it is fixed scenery.
-- **New ability:** implement `Ability`, then `game.abilities.equip(1, ability)`. Slots 2 to 4 listen to `ability2` to `ability4`, which have no keys bound yet.
-- **Carry limit, hold distance, camera:** `player.json`.
+- **Block:** add an entry to `blocks` in `district1.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
+- **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
+- **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
+- **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
+- **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
+- **Ability:** implement `Ability`, then `game.abilities.equip(1, ability)`. Slots 2 to 4 listen to `ability2` to `ability4`, which have no keys yet.
 
-A swing throws the body out to the side of the swing and curves it back, so it still lands on the reticle.
+## Art
+
+Characters and animations come from the [OpenGame Game Character Database](https://opengame.io/gcd):
+
+| In the game | Character |
+| --- | --- |
+| Hero | Istra Ember of Quarry |
+| Agents, one of two at random | Istra Ember of Switchyard, Neri Gale of Switchyard |
+| Riot unit | Kestrel Braid |
+| Riot Captain | Demir Aslan |
+
+They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but the hero cannot be changed.
+
+`npm test` uses the KayKit people. `CAST=1 npm test` plays the same tests with the downloaded ones.
+
+What can be changed: colours by zone, height, build, and the whole body. Each model is a single mesh, so hair, face and clothes are not separate parts.
+
+`src/assets/` is baked by `tools/bake_assets.py` from the [KayKit](https://kaylousberg.com/game-assets) City Builder, Adventurers and Prototype packs by Kay Lousberg, released under CC0. Shields, drones, the Warden and some street furniture are generated by the script. To rebuild: `python3 tools/bake_assets.py <folder with the packs>` (needs numpy and Pillow).

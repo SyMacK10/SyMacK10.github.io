@@ -1,40 +1,47 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CharacterSupportedState, PhysicsCharacterController } from '@babylonjs/core/Physics/v2/characterController';
-import type { Scene } from '@babylonjs/core/scene';
 import type { PlayerDef } from '../data';
 import type { InputManager } from '../input/InputManager';
 import { COLLIDES, Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
+import type { ViewFactory } from './EntityView';
+import { PlayerLook } from './PlayerLook';
 
 const DOWN = new Vector3(0, -1, 0);
 /** Running over the top of a ramp keeps contact if the floor is within this drop. */
 const SNAP_DROP = 0.45;
+/** After being knocked back, steering is weak for this long. */
+const STAGGER_TIME = 0.3;
 
 /** Kinematic capsule: precise control, but it still shoves dynamic bodies. */
 export class Player {
-  readonly mesh: Mesh;
+  readonly look: PlayerLook;
   readonly velocity = Vector3.Zero();
   health: number;
   grounded = false;
   yaw = 0;
+  /** Set by whichever ability has its hands full. */
+  carrying = false;
+  /** Multiplies run speed. */
+  boost = 1;
+  /** Fastest fall allowed. */
+  maxFall = Infinity;
 
   private readonly controller: PhysicsCharacterController;
-  private readonly material: StandardMaterial;
   private readonly gravity: Vector3;
-  private readonly start: Vector3;
+  private start: Vector3;
   private readonly dodgeDirection = Vector3.Zero();
   private coyote = 0;
   private jumpBuffer = 0;
   private canSnap = false;
   private dodgeTimer = 0;
   private dodgeCooldown = 0;
+  private stagger = 0;
+  private unhurt = 0;
+  private readonly safe = Vector3.Zero();
+  private readonly shove = Vector3.Zero();
 
   constructor(
-    scene: Scene,
+    views: ViewFactory,
     private readonly physics: PhysicsWorld,
     private readonly def: PlayerDef,
     start: Vector3,
@@ -45,7 +52,7 @@ export class Player {
     this.controller = new PhysicsCharacterController(
       start,
       { capsuleHeight: def.height, capsuleRadius: def.radius },
-      scene,
+      views.scene,
     );
     this.controller.shape.filterMembershipMask = Layer.Player;
     this.controller.shape.filterCollideMask = COLLIDES[Layer.Player];
@@ -54,21 +61,7 @@ export class Player {
     this.controller.maxCharacterSpeedForSolver = 60;
     this.controller.maxSlopeCosine = Math.cos((50 * Math.PI) / 180);
 
-    this.mesh = CreateCapsule('player', { radius: def.radius, height: def.height, tessellation: 20 }, scene);
-    this.mesh.isPickable = false;
-    this.mesh.rotationQuaternion = Quaternion.Identity();
-    this.material = new StandardMaterial('player-mat', scene);
-    this.material.diffuseColor = new Color3(0.88, 0.9, 0.95);
-    this.material.specularColor = Color3.Black();
-    this.mesh.material = this.material;
-    const visor = CreateBox('visor', { width: 0.42, height: 0.16, depth: 0.2 }, scene);
-    visor.parent = this.mesh;
-    visor.position.set(0, 0.55, 0.28);
-    visor.isPickable = false;
-    const visorMaterial = new StandardMaterial('visor-mat', scene);
-    visorMaterial.diffuseColor = new Color3(0.15, 0.3, 0.55);
-    visorMaterial.specularColor = Color3.Black();
-    visor.material = visorMaterial;
+    this.look = new PlayerLook(views.character('hero', 1, def.height / 2, start));
     this.syncMesh();
   }
 
@@ -97,13 +90,35 @@ export class Player {
     return this.dodgeTimer > 0;
   }
 
-  /** Dodging avoids damage. */
-  damage(amount: number): void {
-    if (this.dodging) return;
+  /** Take a hit, and with it a push. Dodging avoids both. */
+  hurt(amount: number, push?: Vector3): void {
+    if (this.dodging || !this.alive) return;
     this.health = Math.max(0, this.health - amount);
+    if (push) {
+      this.shove.addInPlace(push);
+      this.stagger = STAGGER_TIME;
+    }
+    this.unhurt = 0;
   }
 
-  reset(): void {
+  /** Push aside without hurting. */
+  nudge(velocity: Vector3): void {
+    this.shove.addInPlace(velocity);
+  }
+
+  heal(amount: number): void {
+    if (this.alive) this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  reset(start = this.start): void {
+    this.start = start.clone();
+    this.safe.copyFrom(start);
+    this.unhurt = 0;
+    this.carrying = false;
+    this.boost = 1;
+    this.maxFall = Infinity;
+    this.stagger = 0;
+    this.shove.setAll(0);
     this.health = this.def.health;
     this.velocity.setAll(0);
     this.controller.setVelocity(this.velocity);
@@ -148,16 +163,19 @@ export class Player {
       else this.dodgeDirection.set(-sin, 0, -cos);
     }
 
+    const runSpeed = def.runSpeed * this.boost;
+    this.stagger -= dt;
     if (this.dodgeTimer > 0) {
       this.dodgeTimer -= dt;
-      const speed = this.dodgeTimer > 0 ? def.dodgeSpeed : def.runSpeed;
+      const speed = this.dodgeTimer > 0 ? def.dodgeSpeed : runSpeed;
       v.x = this.dodgeDirection.x * speed;
       v.z = this.dodgeDirection.z * speed;
     } else {
-      const dx = wishX * def.runSpeed - v.x;
-      const dz = wishZ * def.runSpeed - v.z;
+      const dx = wishX * runSpeed - v.x;
+      const dz = wishZ * runSpeed - v.z;
       const gap = Math.hypot(dx, dz);
-      const step = (this.grounded ? def.groundAcceleration : def.airAcceleration) * dt;
+      const grip = this.stagger > 0 ? 0.25 : 1;
+      const step = (this.grounded ? def.groundAcceleration : def.airAcceleration) * grip * dt;
       const k = gap > step ? step / gap : 1;
       v.x += dx * k;
       v.z += dz * k;
@@ -170,7 +188,7 @@ export class Player {
       v.addInPlace(ground);
       this.canSnap = true;
     } else {
-      v.y -= def.gravity * dt;
+      v.y = Math.max(v.y - def.gravity * dt, -this.maxFall);
       const drop = this.canSnap ? this.dropToFloor() : null;
       if (drop === null) this.canSnap = false;
       else {
@@ -188,16 +206,45 @@ export class Player {
       this.canSnap = false;
     }
 
+    if (this.shove.lengthSquared() > 0) {
+      v.addInPlace(this.shove);
+      if (this.shove.y > 2) {
+        this.grounded = false;
+        this.canSnap = false;
+      }
+      this.shove.setAll(0);
+    }
+
     this.controller.setVelocity(v);
     this.controller.integrate(dt, support, this.gravity);
     this.velocity.copyFrom(this.controller.getVelocity());
-    if (this.position.y < -8) this.teleport(this.start);
+    // Squeezed out of the world: back to the last solid ground.
+    if (this.position.y < -4) this.teleport(this.safe);
+    else if (this.grounded && this.position.y > 0) this.safe.copyFrom(this.position);
+    this.recover(dt);
     this.syncMesh();
+    this.look.advance(dt);
   }
 
   setAlpha(alpha: number): void {
-    this.material.alpha = alpha;
-    this.mesh.setEnabled(alpha > 0.02);
+    this.look.view.setAlpha(alpha);
+  }
+
+  /** Once per rendered frame. */
+  updateView(): void {
+    const { velocity, yaw, grounded, carrying } = this;
+    const dodge = this.dodging ? Math.atan2(this.dodgeDirection.x, this.dodgeDirection.z) : null;
+    this.look.update({ vx: velocity.x, vz: velocity.z, yaw, grounded, dodge, carrying, down: !this.alive });
+  }
+
+  /** Out of trouble for a while: get back up to half, never beyond. */
+  private recover(dt: number): void {
+    this.unhurt += dt;
+    const { regenDelay, regenRate, regenTo } = this.def;
+    const cap = this.maxHealth * regenTo;
+    if (this.alive && this.unhurt > regenDelay && this.health < cap) {
+      this.health = Math.min(cap, this.health + regenRate * dt);
+    }
   }
 
   /** Gap under the feet if there is walkable floor just below, else null. */
@@ -210,7 +257,8 @@ export class Player {
   }
 
   private syncMesh(): void {
-    this.mesh.position.copyFrom(this.position);
-    if (this.mesh.rotationQuaternion) Quaternion.RotationYawPitchRollToRef(this.yaw, 0, 0, this.mesh.rotationQuaternion);
+    const { mesh } = this.look.view;
+    mesh.position.copyFrom(this.position);
+    if (mesh.rotationQuaternion) Quaternion.RotationYawPitchRollToRef(this.yaw, 0, 0, mesh.rotationQuaternion);
   }
 }

@@ -17,9 +17,18 @@ export interface ImpactEvent {
   thrown: boolean;
 }
 
+export type BlastColor = 'fire' | 'gravity' | 'dust';
+
 export interface GameEvents {
   grab: { entity: Entity };
-  throw: { entity: Entity; velocity: Vector3; speed: number; swing: number };
+  /** `target` is where the reticle was. */
+  throw: { entity: Entity; velocity: Vector3; target: Vector3; speed: number; swing: number };
+  /** A lifted enemy lost its grip on a post. */
+  yank: { entity: Entity; point: Vector3 };
+  blast: { point: Vector3; radius: number; color: BlastColor };
+  /** A heavy foot or body came down. */
+  thud: { point: Vector3; strength: number };
+  gate: { point: Vector3 };
   impact: ImpactEvent;
   /** `entity` is undefined for the player, who is not a physics entity. */
   death: { kind: 'player' | 'enemy' | 'prop'; entity: Entity | undefined };

@@ -1,0 +1,12 @@
+{
+  "streetlight": { "solid": [0.3, 4.8, 0.3], "post": true, "poleX": 0.55 },
+  "trafficlight": { "solid": [0.3, 3.6, 0.3], "post": true, "poleX": 0.25 },
+  "tree": { "solid": [0.5, 4, 0.5], "post": true },
+  "column": { "solid": [1.3, 5.8, 1.3], "post": true },
+  "bus": { "solid": [2.8, 3.1, 10.1] },
+  "cabin": { "solid": [6.1, 2.7, 2.6] },
+  "planter": { "solid": [2.4, 0.75, 1.2] },
+  "awning": { "legs": [2.9, 1.9] },
+  "bush": {},
+  "watertower": { "solid": [2, 3.3, 2] }
+}

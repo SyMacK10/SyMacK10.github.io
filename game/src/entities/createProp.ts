@@ -1,16 +1,25 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { PhysicsShapeBox, PhysicsShapeContainer, type PhysicsShape } from '@babylonjs/core/Physics/v2/physicsShape';
+import {
+  PhysicsShapeBox,
+  PhysicsShapeContainer,
+  PhysicsShapeCylinder,
+  type PhysicsShape,
+} from '@babylonjs/core/Physics/v2/physicsShape';
 import { PROPS, lookup, type PropDef } from '../data';
 import { vec3 } from '../core/math';
 import { Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
-import { Entity } from './Entity';
-import { EntityView, type ViewFactory } from './EntityView';
+import { Entity, type EntityOptions } from './Entity';
+import type { ViewFactory } from './EntityView';
 import type { Scene } from '@babylonjs/core/scene';
 
 function buildShape(def: PropDef, scene: Scene): { shape: PhysicsShape; childShapes: PhysicsShape[] } {
   const material = { friction: def.friction, restitution: def.restitution };
   const boxes = def.parts.map((p) => {
-    const box = new PhysicsShapeBox(vec3(p.offset), Quaternion.Identity(), vec3(p.size), scene);
+    const at = vec3(p.offset);
+    const up = new Vector3(0, p.size[1] / 2, 0);
+    const box = p.round
+      ? new PhysicsShapeCylinder(at.subtract(up), at.add(up), p.size[0] / 2, scene)
+      : new PhysicsShapeBox(at, Quaternion.Identity(), vec3(p.size), scene);
     box.material = material;
     return box;
   });
@@ -33,23 +42,13 @@ export function propBounds(def: PropDef): { half: Vector3; center: Vector3 } {
   return { half: max.subtract(min).scale(0.5), center: max.add(min).scale(0.5) };
 }
 
-export function createProp(
-  physics: PhysicsWorld,
-  views: ViewFactory,
-  type: string,
-  position: Vector3,
-  yaw: number,
-): Entity {
+/** Everything an entity needs to become this kind of prop. */
+export function propOptions(views: ViewFactory, type: string, position: Vector3, yaw: number): EntityOptions {
   const def = lookup(PROPS, type, 'prop');
-  const archetype = views.archetype(
-    type,
-    def.parts.map((p) => ({ kind: 'box', size: p.size, offset: p.offset })),
-    def.color,
-  );
-  const view = new EntityView(views, archetype, type, position);
+  const view = views.prop(type, def, position);
   view.mesh.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0);
   const { half, center } = propBounds(def);
-  return new Entity(physics, {
+  return {
     kind: 'prop',
     type,
     view,
@@ -59,5 +58,16 @@ export function createProp(
     half,
     boxCenter: center,
     layer: Layer.Prop,
-  });
+    angularDamping: def.parts.some((p) => p.round) ? 0.8 : undefined,
+  };
+}
+
+export function createProp(
+  physics: PhysicsWorld,
+  views: ViewFactory,
+  type: string,
+  position: Vector3,
+  yaw: number,
+): Entity {
+  return new Entity(physics, propOptions(views, type, position, yaw));
 }

@@ -28,6 +28,13 @@ export class Feel {
       }
     });
     events.on('throw', () => camera.addShake(0.22));
+    const quake = (point: Vector3, amount: number) => {
+      const near = clamp01(1 - Vector3.Distance(point, player.position) / SHAKE_RANGE);
+      camera.addShake(amount * near);
+    };
+    events.on('thud', (e) => quake(e.point, e.strength * 0.9));
+    events.on('blast', (e) => quake(e.point, e.color === 'gravity' ? 0.45 : 0.75));
+    events.on('yank', (e) => quake(e.point, 0.35));
   }
 
   /** Real time in. True while the simulation should stay frozen. */

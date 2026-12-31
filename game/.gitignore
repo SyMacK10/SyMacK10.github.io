@@ -1,2 +1,5 @@
 node_modules
 dist
+# Licensed for use in the game, not for redistribution: see tools/characters/bake.mjs
+.cache
+src/cast

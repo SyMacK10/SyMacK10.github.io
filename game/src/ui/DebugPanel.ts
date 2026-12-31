@@ -1,4 +1,5 @@
 import { TUNING_DEFS, TUNING_KEYS, type Tuning } from '../core/tuning';
+import { MODIFIERS } from '../data';
 import type { Game } from '../Game';
 
 /** Tuning sliders and load test. Shown while paused, when the mouse is free. */
@@ -41,7 +42,13 @@ export class DebugPanel {
       for (const refresh of refreshers) refresh();
     });
     this.button('Spawn 20 enemies + 150 props', () => game.spawnStress(20, 150));
-    this.button('Reset room', () => game.reset());
+    this.button('Break the gate locks', () => game.run?.breakLocks());
+    this.button('Random modifier', () => {
+      const left = MODIFIERS.filter((m) => !game.modifiers.list.includes(m));
+      if (left.length > 0) game.modifiers.add(left[Math.floor(Math.random() * left.length)].id);
+    });
+    this.button('Heat to 100', () => game.run?.heat.add(100));
+    this.button('New run', () => game.reset());
   }
 
   private button(text: string, onClick: () => void): void {

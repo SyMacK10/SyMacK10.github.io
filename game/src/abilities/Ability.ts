@@ -6,6 +6,7 @@ import type { Player } from '../entities/Player';
 import type { InputManager } from '../input/InputManager';
 import { SLOT_ACTIONS } from '../input/bindings';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { PostDef } from '../world/LevelDef';
 
 /** Everything an ability may use. New abilities get the same access without new wiring. */
 export interface AbilityContext {
@@ -15,6 +16,8 @@ export interface AbilityContext {
   physics: PhysicsWorld;
   tuning: Tuning;
   events: EventBus<GameEvents>;
+  /** Things in this level that a lifted agent can hold on to. */
+  readonly posts: readonly PostDef[];
 }
 
 export interface Ability {

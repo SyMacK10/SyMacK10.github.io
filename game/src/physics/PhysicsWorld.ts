@@ -7,6 +7,7 @@ import type { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import type { PhysicsEngine } from '@babylonjs/core/Physics/v2/physicsEngine';
 import { PhysicsShapeSphere } from '@babylonjs/core/Physics/v2/physicsShape';
 import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin';
+import type { Entity } from '../entities/Entity';
 import type { Scene } from '@babylonjs/core/scene';
 
 export const Layer = {
@@ -16,15 +17,30 @@ export const Layer = {
   Prop: 8,
   /** Held, or thrown a moment ago: collides with everything except the player. */
   Held: 16,
+  /** A shield on someone's arm. Passes through its own side. */
+  Guard: 32,
+  /** In flight after a throw, past the player: the state in which bodies hit guards. */
+  Thrown: 64,
+  /** Ragdoll arms, legs and heads. */
+  Limb: 128,
+  /** Lamp posts and the like: solid, but too thin to block the camera, a view or a grab. */
+  Post: 256,
+  /** The Warden. Shoves the player aside in code: a solver would press them through the floor. */
+  Giant: 512,
 } as const;
 
 /** What each layer collides with. */
 export const COLLIDES: Record<number, number> = {
   [Layer.World]: ~0,
-  [Layer.Player]: Layer.World | Layer.Enemy | Layer.Prop,
+  [Layer.Player]: Layer.World | Layer.Post | Layer.Enemy | Layer.Prop | Layer.Guard | Layer.Thrown,
   [Layer.Enemy]: ~0,
   [Layer.Prop]: ~0,
   [Layer.Held]: ~Layer.Player,
+  [Layer.Guard]: Layer.Player | Layer.Prop | Layer.Held | Layer.Thrown,
+  [Layer.Thrown]: ~0,
+  [Layer.Limb]: Layer.World | Layer.Post | Layer.Prop,
+  [Layer.Post]: ~0,
+  [Layer.Giant]: ~Layer.Player,
 };
 
 export const GRAVITY = 16;
@@ -38,6 +54,8 @@ export interface RayHit {
 
 /** Owns the Havok world. Stepped by the game loop, not by Babylon, so pause and hit-stop are exact. */
 export class PhysicsWorld {
+  /** Which entity each body belongs to. A ragdoll's limbs all lead to the same one. */
+  readonly owners = new Map<PhysicsBody, Entity>();
   readonly plugin: HavokPlugin;
   private readonly engine: PhysicsEngine;
   private readonly castShapes = new Map<number, PhysicsShapeSphere>();

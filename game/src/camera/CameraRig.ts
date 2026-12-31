@@ -12,7 +12,9 @@ const SWING_WINDOW = 0.07;
 /** Turn rates in rad/s: below the first is ordinary aiming, the second is a full swing. */
 const SWING_MIN = 1;
 const SWING_MAX = 7;
-const FADE_DISTANCE = 1.1;
+/** Closer than this the player's head fills the view, so it fades. */
+const FADE_DISTANCE = 2.4;
+const GONE_DISTANCE = 0.9;
 
 export interface Swing {
   /** World-space direction the view is sweeping, perpendicular to the aim. */
@@ -120,7 +122,7 @@ export class CameraRig {
 
     this.applyRotation(dt);
     const gap = Vector3.Distance(this.camera.position, base);
-    player.setAlpha(clamp((gap - 0.6) / (FADE_DISTANCE - 0.6), 0, 1));
+    player.setAlpha(clamp((gap - GONE_DISTANCE) / (FADE_DISTANCE - GONE_DISTANCE), 0, 1));
   }
 
   private clear(from: Vector3, to: Vector3, radius: number): number {

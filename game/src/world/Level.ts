@@ -1,0 +1,222 @@
+import '@babylonjs/core/Meshes/instancedMesh';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
+import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
+import { PhysicsShapeBox } from '@babylonjs/core/Physics/v2/physicsShape';
+import type { Scene } from '@babylonjs/core/scene';
+import { vec3, type OrientedBox } from '../core/math';
+import { COLLIDES, Layer } from '../physics/PhysicsWorld';
+import type { Pack } from '../assets/Pack';
+import type { Materials } from '../render/Materials';
+import type { LevelDef } from './LevelDef';
+
+const WALL = 1;
+/** Upright solids narrower than this do not block the camera. */
+const THIN = 0.6;
+const PAINT_HEIGHT = 0.012;
+
+const COLORS: Record<string, string> = {
+  concrete: '#a9adb3',
+  paving: '#b9b2a6',
+  asphalt: '#4b4f58',
+  curb: '#d5d2ca',
+  line: '#e9e6da',
+  yellow: '#e2b13c',
+  agency: '#eceff3',
+  red: '#c93430',
+  steel: '#7d8792',
+  wood: '#a77a4e',
+  brick: '#a65f49',
+  grass: '#6f9a58',
+  water: '#4f9fc4',
+  dark: '#3a3e47',
+};
+
+function color(name = 'concrete'): Color3 {
+  const hex = COLORS[name];
+  if (!hex) throw new Error(`Unknown surface "${name}"`);
+  return Color3.FromHexString(hex);
+}
+
+/** Sources for scenery, shared by every level that is loaded. */
+export class SceneryModels {
+  private readonly sources = new Map<string, Mesh>();
+  private material: StandardMaterial | undefined;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly pack: Pack,
+    private readonly materials: Materials,
+  ) {}
+
+  instance(model: string, position: Vector3, yaw: number): AbstractMesh {
+    let source = this.sources.get(model);
+    if (!source) {
+      source = new Mesh(`scenery-${model}`, this.scene);
+      this.pack.vertexData(model).applyToMesh(source);
+      source.material = this.material ??= this.materials.palette('scenery');
+      source.isVisible = false;
+      source.isPickable = false;
+      source.receiveShadows = true;
+      this.sources.set(model, source);
+    }
+    const mesh = source.createInstance(model);
+    mesh.isPickable = false;
+    mesh.position.copyFrom(position);
+    mesh.rotation.y = yaw;
+    mesh.freezeWorldMatrix();
+    return mesh;
+  }
+}
+
+/** Static geometry, built from data. */
+export class Level {
+  readonly solids: OrientedBox[] = [];
+  readonly mesh: Mesh;
+  readonly scenery: AbstractMesh[] = [];
+  private readonly bodies: { body: PhysicsBody; shape: PhysicsShapeBox; node: TransformNode }[] = [];
+
+  constructor(
+    private readonly scene: Scene,
+    readonly def: LevelDef,
+    models: SceneryModels,
+    material: StandardMaterial,
+  ) {
+    const { minX, maxX, minZ, maxZ } = def.bounds;
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const h = def.wallHeight;
+    const top = def.ceiling;
+    const visible: Mesh[] = [];
+    const add = (center: Vector3, size: Vector3, surface?: string, rotation = Quaternion.Identity(), show = true) => {
+      this.addCollider(center, size, rotation);
+      this.solids.push({ center, rotation, half: size.scale(0.5) });
+      if (show) visible.push(this.addVisual(center, size, rotation, surface));
+    };
+
+    add(new Vector3(cx, -0.5, cz), new Vector3(w, 1, d), def.showWalls ? 'concrete' : 'paving');
+    if (!def.showWalls) {
+      // Buildings do not all sit flush with the pavement: carry it on underneath them.
+      const apron = new Vector3(cx, -0.55, cz);
+      visible.push(this.addVisual(apron, new Vector3(w + 60, 1, d + 60), Quaternion.Identity(), 'paving'));
+    }
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? minX - WALL / 2 : maxX + WALL / 2;
+      const z = side < 0 ? minZ - WALL / 2 : maxZ + WALL / 2;
+      add(new Vector3(x, h / 2, cz), new Vector3(WALL, h, d + WALL * 2), undefined, undefined, def.showWalls);
+      add(new Vector3(cx, h / 2, z), new Vector3(w, h, WALL), undefined, undefined, def.showWalls);
+      // Unseen continuation of the walls, so thrown bodies cannot leave.
+      add(new Vector3(x, (h + top) / 2, cz), new Vector3(WALL, top - h, d + WALL * 2), undefined, undefined, false);
+      add(new Vector3(cx, (h + top) / 2, z), new Vector3(w, top - h, WALL), undefined, undefined, false);
+    }
+    add(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), undefined, undefined, false);
+
+    for (const box of def.boxes) {
+      const turn = Quaternion.RotationYawPitchRoll(box.yaw ?? 0, 0, 0);
+      add(vec3(box.pos), vec3(box.size), box.color, turn, box.color !== '');
+    }
+
+    for (const ramp of def.ramps) {
+      // A slab as thick as the rise, sunk so only its top face shows and nothing fits underneath.
+      const run = Math.abs(ramp.toZ - ramp.fromZ);
+      const way = Math.sign(ramp.toZ - ramp.fromZ);
+      const angle = Math.atan2(ramp.height, run);
+      const thick = ramp.height;
+      const center = new Vector3(
+        ramp.x,
+        ramp.height / 2 - (thick / 2) * Math.cos(angle),
+        (ramp.fromZ + ramp.toZ) / 2 + way * (thick / 2) * Math.sin(angle),
+      );
+      add(
+        center,
+        new Vector3(ramp.width, thick, Math.hypot(run, ramp.height)),
+        ramp.color,
+        Quaternion.RotationYawPitchRoll(0, -angle * way, 0),
+      );
+    }
+
+    for (const p of def.paint) {
+      visible.push(
+        this.addVisual(
+          new Vector3(p.pos[0], (p.pos[2] ?? 1) * PAINT_HEIGHT * 0.5, p.pos[1]),
+          new Vector3(p.size[0], (p.pos[2] ?? 1) * PAINT_HEIGHT, p.size[1]),
+          Quaternion.Identity(),
+          p.color,
+        ),
+      );
+    }
+
+    const merged = Mesh.MergeMeshes(visible, true, true);
+    if (!merged) throw new Error('Level has no geometry');
+    this.mesh = merged;
+    this.mesh.name = 'level';
+    this.mesh.isPickable = false;
+    this.mesh.receiveShadows = true;
+    this.mesh.material = material;
+    this.projectUvs();
+    this.mesh.freezeWorldMatrix();
+
+    for (const d of def.decor) this.scenery.push(models.instance(d.model, vec3(d.pos), d.yaw));
+  }
+
+  dispose(): void {
+    for (const { body, shape, node } of this.bodies) {
+      body.dispose();
+      shape.dispose();
+      node.dispose();
+    }
+    this.mesh.dispose();
+    for (const m of this.scenery) m.dispose();
+  }
+
+  private addCollider(center: Vector3, size: Vector3, rotation: Quaternion): void {
+    const node = new TransformNode('solid', this.scene);
+    node.position.copyFrom(center);
+    node.rotationQuaternion = rotation.clone();
+    const shape = new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), size, this.scene);
+    shape.material = { friction: 0.7, restitution: 0.1 };
+    const layer = Math.max(size.x, size.z) < THIN ? Layer.Post : Layer.World;
+    shape.filterMembershipMask = layer;
+    shape.filterCollideMask = COLLIDES[layer];
+    const body = new PhysicsBody(node, PhysicsMotionType.STATIC, false, this.scene);
+    body.shape = shape;
+    this.bodies.push({ body, shape, node });
+  }
+
+  private addVisual(center: Vector3, size: Vector3, rotation: Quaternion, surface?: string): Mesh {
+    const mesh = CreateBox('box', { width: size.x, height: size.y, depth: size.z }, this.scene);
+    mesh.position.copyFrom(center);
+    mesh.rotationQuaternion = rotation.clone();
+    const c = color(surface);
+    const colors = new Float32Array(mesh.getTotalVertices() * 4);
+    for (let i = 0; i < colors.length; i += 4) colors.set([c.r, c.g, c.b, 1], i);
+    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+    return mesh;
+  }
+
+  /** World-space UVs: one texture tile per metre on every face, whatever the box size. */
+  private projectUvs(): void {
+    const p = this.mesh.getVerticesData(VertexBuffer.PositionKind);
+    const n = this.mesh.getVerticesData(VertexBuffer.NormalKind);
+    if (!p || !n) return;
+    const uv = new Float32Array((p.length / 3) * 2);
+    for (let i = 0, j = 0; i < p.length; i += 3, j += 2) {
+      const ax = Math.abs(n[i]);
+      const ay = Math.abs(n[i + 1]);
+      const az = Math.abs(n[i + 2]);
+      if (ay >= ax && ay >= az) uv.set([p[i], p[i + 2]], j);
+      else if (ax >= az) uv.set([p[i + 2], p[i + 1]], j);
+      else uv.set([p[i], p[i + 1]], j);
+    }
+    this.mesh.setVerticesData(VertexBuffer.UVKind, uv);
+  }
+}

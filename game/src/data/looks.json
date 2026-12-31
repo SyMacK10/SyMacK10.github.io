@@ -1,0 +1,7 @@
+{
+  "hero": { "mesh": "hero", "skin": "hero" },
+  "agent": { "others": ["agent_parka"], "mesh": "trooper-armed", "skin": "trooper", "colors": { "suit": "#aeb6c0", "trim": "#c8322c", "hose": "#33383f", "visor": "#ff5a3c" } },
+  "agent_parka": { "mesh": "parka-armed", "skin": "parka", "colors": { "suit": "#c4cad2", "trim": "#c8322c", "straps": "#4a4f58", "visor": "#ff5a3c" } },
+  "riot": { "mesh": "bruiser", "skin": "bruiser", "colors": { "suit": "#3a3f48", "plates": "#d3d8de", "visor": "#ff4a30" } },
+  "captain": { "mesh": "boss-armed", "skin": "boss", "colors": { "plates": "#c8322c", "steel": "#d3d8de" } }
+}
