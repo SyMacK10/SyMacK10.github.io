@@ -5,16 +5,16 @@ import { Boss } from '../entities/Boss';
 import type { Entity } from '../entities/Entity';
 import { PULLS } from '../abilities/TearLoose';
 import type { Game } from '../Game';
-import { PROMPTS, SLOT_LABELS } from '../input/bindings';
+import { KEY_NAMES, SLOT_LABELS } from '../input/bindings';
+import { hintText } from '../run/Coach';
 import { RunScreens } from './RunScreens';
 import { el, setText } from './dom';
 
 const BANNER_TIME = 4.2;
 const EDGE = 46;
 
-/** Reticle, bars, objective, markers and the pause notice. Reads game state; never changes it. */
+/** Reticle, bars, objective, hints and markers. Reads game state; never changes it. */
 export class Hud {
-  readonly pauseNotice: HTMLDivElement;
   private readonly screens: RunScreens;
   private readonly reticle: HTMLDivElement;
   private readonly healthFill: HTMLDivElement;
@@ -34,26 +34,29 @@ export class Hud {
   private readonly markers: HTMLDivElement[] = [];
   private readonly markerRoot: HTMLDivElement;
   private readonly fps: HTMLDivElement;
-  private readonly prompts: HTMLDivElement;
+  private readonly hint: HTMLDivElement;
+  private readonly lock: HTMLDivElement;
+  private readonly pointer: HTMLDivElement;
   private readonly hurt: HTMLDivElement;
   private readonly wipe: HTMLDivElement;
-  private readonly pauseText: HTMLDivElement;
   private lastHealth: number;
   private lastResets: number;
   private lastBanner = 0;
   private bannerTimer = 0;
   private hurtAmount = 0;
   private fpsTimer = 0;
-  private started = false;
 
   constructor(
     private readonly root: HTMLElement,
     private readonly game: Game,
-    private readonly getFps: () => number,
+    /** Null while the counter is off. */
+    private readonly getFps: () => number | null,
   ) {
     this.hurt = el('div', 'hurt', root);
     this.wipe = el('div', 'wipe', root);
     this.markerRoot = el('div', 'markers', root);
+    this.pointer = el('div', 'pointer', root);
+    this.lock = el('div', 'lock', root);
     this.reticle = el('div', 'reticle', root);
     this.suppressed = el('div', 'suppressed', root);
     this.suppressed.textContent = 'Powers blocked: leave the field';
@@ -89,10 +92,8 @@ export class Hud {
     this.bannerText = el('div', 'banner-text', this.banner);
 
     this.fps = el('div', 'fps', root);
-    this.prompts = el('div', 'prompts', root);
     this.screens = new RunScreens(root, game);
-    this.pauseNotice = el('div', 'pause', root);
-    this.pauseText = el('div', 'pause-text', this.pauseNotice);
+    this.hint = el('div', 'hint', root);
     this.lastHealth = game.player.health;
     this.lastResets = game.resets;
   }
@@ -100,7 +101,6 @@ export class Hud {
   update(dt: number): void {
     const { game } = this;
     const { player, grab, input } = game;
-    if (!game.paused) this.started = true;
 
     this.reticle.dataset.state = grab.held
       ? 'held'
@@ -138,17 +138,28 @@ export class Hud {
     this.fpsTimer -= dt;
     if (this.fpsTimer <= 0) {
       this.fpsTimer = 0.25;
-      this.fps.textContent = `${Math.round(this.getFps())} FPS · ${game.entities.all.size} bodies`;
+      const fps = this.getFps();
+      this.fps.hidden = fps === null;
+      if (fps !== null) this.fps.textContent = `${Math.round(fps)} FPS · ${game.entities.all.size} bodies`;
     }
 
-    const { base, tiers, end } = PROMPTS[input.device];
-    setText(this.prompts, [base, ...tiers.slice(0, game.tier - 1), end].join(' · '));
-    this.prompts.hidden = game.run !== null && game.run.phase !== 'play';
     this.root.dataset.phase = game.run?.phase ?? 'play';
     this.screens.update();
-    this.pauseNotice.hidden = !game.paused;
-    const resume = input.device === 'gamepad' ? 'Press Menu' : 'Click';
-    setText(this.pauseText, this.started ? `Paused. ${resume} to resume` : 'Click, or press Menu on a controller, to play');
+    this.updateHint();
+  }
+
+  private updateHint(): void {
+    const { coach, input, lockOn, run } = this.game;
+    const hint = run?.settled || (run && run.phase !== 'play' && run.phase !== 'prologue') ? null : (coach?.hint ?? null);
+    this.hint.hidden = hint === null;
+    if (hint) setText(this.hint, hintText(hint, KEY_NAMES[input.device]));
+    const show = (node: HTMLElement, at: Vector3 | null) => {
+      const spot = at && this.project(at);
+      node.hidden = !spot || spot.off;
+      if (spot && !spot.off) node.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px)`;
+    };
+    show(this.pointer, hint ? (coach?.point ?? null) : null);
+    show(this.lock, lockOn.target && !lockOn.target.disposed ? lockOn.target.getBox().center : null);
   }
 
   private updateRun(dt: number): void {
@@ -205,7 +216,8 @@ export class Hud {
     });
   }
 
-  private placeMarker(node: HTMLDivElement, spot: Vector3, exit: boolean): void {
+  /** Where a point in the world is on screen; for one out of view, the nearest place at the edge. */
+  private project(spot: Vector3): { x: number; y: number; off: boolean } {
     const { camera } = this.game.camera;
     const { clientWidth: w, clientHeight: h } = this.markerRoot;
     const p = Vector3.TransformCoordinates(spot, camera.getViewMatrix());
@@ -218,8 +230,11 @@ export class Hud {
       x = p.x < 0 ? EDGE : w - EDGE;
       y = h / 2;
     }
-    x = clamp(x, EDGE, w - EDGE);
-    y = clamp(y, EDGE + 40, h - EDGE - 40);
+    return { x: clamp(x, EDGE, w - EDGE), y: clamp(y, EDGE + 40, h - EDGE - 40), off };
+  }
+
+  private placeMarker(node: HTMLDivElement, spot: Vector3, exit: boolean): void {
+    const { x, y, off } = this.project(spot);
     node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     node.dataset.off = String(off);
     node.dataset.exit = String(exit);

@@ -10,6 +10,7 @@ const NECK = bone('neck');
 const LEGS = new Set(['l', 'r'].flatMap((s) => ['upperleg', 'lowerleg', 'foot', 'toes'].map((b) => bone(`${b}.${s}`))));
 const FEET = new Set(['l', 'r'].flatMap((s) => ['foot', 'toes'].map((b) => bone(`${b}.${s}`))));
 const HANDS = new Set(['l', 'r'].map((s) => bone(`hand.${s}`)));
+const ARMS = new Set(['l', 'r'].flatMap((s) => ['upperarm', 'lowerarm', 'hand'].map((b) => bone(`${b}.${s}`))));
 
 /** Which side the trooper's red knee pad is on. */
 const KNEE_ON_RIGHT = true;
@@ -24,31 +25,6 @@ function hsv(r, g, b) {
 }
 
 export const CAST = {
-  hero: {
-    id: 'istra-ember-of-quarry',
-    triangles: 16000,
-    texture: 2048,
-    zones: ['fixed', 'skin', 'hair', 'top', 'plates', 'trousers', 'straps'],
-    zoneOf(r, g, b, at) {
-      const [h, s, v] = hsv(r, g, b);
-      const red = (h < 14 || h > 345) && s > 0.5;
-      if (at.bone === HEAD) {
-        if (red && at.y < 1.57) return 'top';
-        // The goggles hang here, moved by the head.
-        if (at.y < 1.5 && (v < 0.62 || s < 0.12)) return 'straps';
-        if (v > 0.62 && s > 0.12 && s < 0.6 && h > 8 && h < 40) return 'skin';
-        if (at.z > 0.05 && at.y < 1.68 && s < 0.2) return 'fixed';
-        return 'hair';
-      }
-      if (red && v > 0.25) return 'top';
-      if (HANDS.has(at.bone)) return 'skin';
-      if (s < 0.24 && v > 0.55) return 'plates';
-      if (v > 0.72 && s < 0.5) return at.bone === NECK ? 'skin' : 'plates';
-      if (FEET.has(at.bone)) return 'straps';
-      if (LEGS.has(at.bone)) return s > 0.36 && v > 0.3 ? 'straps' : 'trousers';
-      return at.y < 0.97 && s < 0.34 ? 'trousers' : 'straps';
-    },
-  },
   trooper: {
     id: 'istra-ember-of-switchyard',
     triangles: 7000,
@@ -156,6 +132,171 @@ function glasshouse(r, g, b, at) {
   if (at.bone === HEAD) return at.z > 0.08 && at.y > 1.6 && at.y < 1.74 && v < 0.3 ? 'visor' : 'fixed';
   return 'suit';
 }
+
+/** A line across the side of the head, from its height at the face to its height at the back. */
+const slope = (front, back) => (z) => back + ((front - back) * (z + 0.12)) / 0.2;
+
+const isSkin = (h, s, v, least = 0.48) => v > least && s > 0.1 && s < 0.62 && (h < 42 || h > 350);
+/** Cracks that glow like lava. */
+const isGlow = (h, s) => h > 2 && h < 45 && s > 0.5;
+
+/**
+ * Judges whether a point is part of the head. Above the line it is; below, only bare skin is, a little further down;
+ * and `cloth` picks out a collar that stands higher than the line.
+ */
+function above(line, cloth, skinLeast) {
+  return (r, g, b, at) => {
+    if (at.bone !== HEAD && at.bone !== NECK) return false;
+    const up = at.y - line(at.z);
+    if (up > 0.075) return true;
+    const [h, s, v] = hsv(r, g, b);
+    if (cloth(h, s, v, at)) return false;
+    return up > 0 || (up > -0.03 && isSkin(h, s, v, skinLeast));
+  };
+}
+
+/** Eyes and brows keep their colours. */
+const eyes = (at, y) => at.z > 0.03 && Math.abs(at.y - y) < 0.026 && Math.abs(at.x) < 0.068;
+
+const red = (h, s, v) => (h < 13 || h > 345) && s > 0.5 && v > 0.12;
+const yellow = (h, s, v) => h > 46 && h < 75 && s > 0.45 && v > 0.3;
+
+/**
+ * The hero is put together from a head and an outfit, each cut out of one character at the collar.
+ * `lift` moves a head so that every chin is at the same height.
+ */
+export const HEADS = {
+  messy: {
+    id: 'istra-ember-of-quarry',
+    isHead: above(slope(1.497, 1.575), red),
+    zoneOf(h, s, v, at) {
+      if (isSkin(h, s, v, 0.62)) return 'skin';
+      return eyes(at, 1.605) ? 'fixed' : 'hair';
+    },
+  },
+  buzz: {
+    id: 'istra-ember-of-caldera',
+    lift: -0.03,
+    isHead: above(slope(1.533, 1.6), red, 0.2),
+    heal: true,
+    zoneOf(h, s, v, at) {
+      if (eyes(at, 1.635) && (v < 0.24 || s < 0.25)) return 'fixed';
+      return at.y > slope(1.705, 1.6)(at.z) ? 'hair' : 'skin';
+    },
+  },
+  bun: {
+    id: 'venn-coral-of-switchyard',
+    lift: 0.02,
+    isHead: above(slope(1.478, 1.533), (h, s, v, at) => yellow(h, s, v) || (at.y < 1.53 && s < 0.2 && v < 0.5)),
+    zoneOf(h, s, v, at) {
+      if (yellow(h, s, v) && at.z < -0.05) return 'fixed';
+      if (isSkin(h, s, v)) return 'skin';
+      return eyes(at, 1.585) ? 'fixed' : 'hair';
+    },
+  },
+  bob: {
+    id: 'tovan-coral-of-observatory',
+    lift: 0.025,
+    isHead: above(slope(1.474, 1.542), (h, s, v) => h > 195 && h < 275 && (v > 0.42 || s > 0.42)),
+    zoneOf(h, s, v, at) {
+      if (isSkin(h, s, v)) return 'skin';
+      return eyes(at, 1.593) ? 'fixed' : 'hair';
+    },
+  },
+  layered: {
+    id: 'tovan-coral-of-glasshouse',
+    lift: 0.025,
+    isHead: above(slope(1.474, 1.535), (h, s, v) => v > 0.6 && s < 0.3 && !isSkin(h, s, v)),
+    zoneOf(h, s, v, at) {
+      if (isSkin(h, s, v)) return 'skin';
+      return eyes(at, 1.585) ? 'fixed' : 'hair';
+    },
+  },
+  short: {
+    id: 'istra-kite-of-cistern',
+    isHead: above(slope(1.492, 1.54), (_h, _s, _v, at) => at.y < 1.532 && Math.abs(at.x) > 0.05),
+    zoneOf(h, s, v, at) {
+      if (isSkin(h, s, v)) return 'skin';
+      return eyes(at, 1.595) ? 'fixed' : 'hair';
+    },
+  },
+  swept: {
+    id: 'sorel-kite-of-quarry',
+    isHead: above(slope(1.492, 1.548), (_h, s, v) => s < 0.3 && v < 0.75),
+    zoneOf(h, s, v, at) {
+      if (isSkin(h, s, v, 0.6) && at.z > -0.04 && at.y < 1.65) return 'skin';
+      return eyes(at, 1.597) || (s < 0.3 && v > 0.3) ? 'fixed' : 'hair';
+    },
+  },
+  braids: {
+    id: 'tovan-ember-of-caldera',
+    lift: -0.005,
+    isHead: above(slope(1.505, 1.552), red, 0.2),
+    heal: true,
+    zoneOf(h, s, v, at) {
+      if (eyes(at, 1.617) && (v < 0.2 || s < 0.25)) return 'fixed';
+      return at.y > (at.z > -0.058 ? 1.637 + (at.z + 0.03) * 0.42 : 1.5) ? 'hair' : 'skin';
+    },
+  },
+};
+
+export const OUTFITS = {
+  rig: {
+    id: 'istra-ember-of-quarry',
+    isHead: HEADS.messy.isHead,
+    zones: ['fixed', 'skin', 'top', 'plates', 'trousers', 'straps'],
+    zoneOf(h, s, v, at) {
+      if (red(h, s, v) && v > 0.25) return 'top';
+      if (at.bone === HEAD) return s > 0.35 ? 'top' : 'straps';
+      if (HANDS.has(at.bone)) return 'skin';
+      if (s < 0.24 && v > 0.55) return 'plates';
+      if (v > 0.72 && s < 0.5) return at.bone === NECK ? 'skin' : 'plates';
+      if (FEET.has(at.bone)) return 'straps';
+      if (LEGS.has(at.bone)) return s > 0.36 && v > 0.3 ? 'straps' : 'trousers';
+      return at.y < 0.97 && s < 0.34 ? 'trousers' : 'straps';
+    },
+  },
+  vest: {
+    id: 'istra-ember-of-caldera',
+    isHead: HEADS.buzz.isHead,
+    heal: true,
+    zones: ['fixed', 'skin', 'top', 'plates', 'trousers', 'straps'],
+    zoneOf(h, s, v, at) {
+      if (red(h, s, v) && (at.y > 1.36 || LEGS.has(at.bone))) return 'top';
+      if (ARMS.has(at.bone)) return 'skin';
+      if (at.bone === HEAD || at.bone === NECK) return 'top';
+      if (FEET.has(at.bone)) return 'straps';
+      if (LEGS.has(at.bone)) return s > 0.5 && v > 0.4 ? 'straps' : 'trousers';
+      return at.y < 1.0 ? 'trousers' : 'plates';
+    },
+  },
+  rescue: {
+    id: 'venn-coral-of-switchyard',
+    isHead: HEADS.bun.isHead,
+    zones: ['fixed', 'skin', 'top', 'plates', 'trousers', 'straps'],
+    zoneOf(h, s, v, at) {
+      if (yellow(h, s, v)) return 'top';
+      if (HANDS.has(at.bone) && isSkin(h, s, v, 0.35)) return 'skin';
+      if (s < 0.16 && v > 0.5) return 'straps';
+      if (FEET.has(at.bone)) return 'plates';
+      return LEGS.has(at.bone) && at.y < 0.86 ? 'trousers' : 'plates';
+    },
+  },
+  medic: {
+    id: 'tovan-coral-of-observatory',
+    isHead: HEADS.bob.isHead,
+    zones: ['fixed', 'skin', 'top', 'plates', 'trousers', 'straps'],
+    zoneOf(h, s, v, at) {
+      if (h > 48 && h < 160 && s > 0.3 && v > 0.3) return 'straps';
+      if (HANDS.has(at.bone) && isSkin(h, s, v, 0.35)) return 'skin';
+      if (h > 185 && h < 228 && v > 0.42) return 'top';
+      if (LEGS.has(at.bone) && at.y < 0.86) return FEET.has(at.bone) ? 'top' : 'trousers';
+      return s < 0.3 && v < 0.4 ? 'fixed' : 'plates';
+    },
+  },
+};
+
+export { hsv, isGlow };
 
 /**
  * The game's clips, cut from the database's. `from` and `to` are seconds. `turn` points the legs that many

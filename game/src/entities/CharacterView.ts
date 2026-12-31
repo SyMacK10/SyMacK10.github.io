@@ -24,6 +24,12 @@ function hullOf(data: VertexData): Float32Array {
 
 function skinned(scene: Scene, name: string, data: VertexData, positions = data.positions): Mesh {
   const mesh = new Mesh(name, scene);
+  fill(mesh, data, positions);
+  mesh.isPickable = false;
+  return mesh;
+}
+
+function fill(mesh: Mesh, data: VertexData, positions = data.positions): void {
   const copy = new VertexData();
   Object.assign(copy, {
     positions,
@@ -34,8 +40,6 @@ function skinned(scene: Scene, name: string, data: VertexData, positions = data.
     matricesWeights: data.matricesWeights,
   });
   copy.applyToMesh(mesh);
-  mesh.isPickable = false;
-  return mesh;
 }
 
 const scale = Vector3.One();
@@ -93,12 +97,13 @@ export class CharacterView implements BodyView {
     }
   }
 
-  /** Take on a change of build or height. Colours are the material's business. */
+  /** Take on a change of head, outfit, build or height. Colours are the material's business. */
   restyle(): void {
     const data = this.cast.geometry(this.model);
     for (const m of this.layers()) {
-      const positions = m === this.hull ? hullOf(data) : (data.positions as Float32Array);
-      m.setVerticesData(VertexBuffer.PositionKind, positions);
+      const positions = m === this.hull ? hullOf(data) : data.positions;
+      if (m.getTotalVertices() === positions?.length! / 3) m.setVerticesData(VertexBuffer.PositionKind, positions!);
+      else fill(m, data, positions);
       m.scaling.setAll(this.size * this.cast.height(this.model));
     }
   }

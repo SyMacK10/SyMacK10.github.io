@@ -23,6 +23,7 @@ const LIFT = 0.07;
 
 /** Red rings on the ground: something lands here when the fill reaches the rim. */
 export class Telegraphs {
+  onAdd: ((ground: Vector3, kind: MarkKind) => void) | undefined;
   private live: Mark[] = [];
   private readonly pool: { rim: Mesh; fill: Mesh }[] = [];
   private readonly materials: Record<MarkKind, StandardMaterial>;
@@ -59,6 +60,7 @@ export class Telegraphs {
     rim.scaling.set(radius, 1, radius);
     fill.scaling.setAll(0.01);
     this.live.push({ rim, fill, time: 0, total: seconds, radius, onEnd });
+    this.onAdd?.(ground, kind);
   }
 
   update(dt: number): void {

@@ -1,0 +1,17 @@
+{
+  "move": "Walk with {move}",
+  "look": "Look around with {look}",
+  "grab": "Aim at something loose. Hold {grab} to lift it",
+  "throw": "Aim, then let go to launch it",
+  "locks": "Throw things at the red locks to open the gate",
+  "people": "People can be lifted too",
+  "dodge": "{dodge} to dodge. Nothing hits you while you do",
+  "heavy": "A grey outline is too heavy for you. For now",
+  "hurt": "Get out of sight for a moment and you recover to half",
+  "heat": "Heat grows with time and with every takedown. The hotter it gets, the more of them come",
+  "lock": "Press {lock} to lock on. Flick sideways for the next one",
+  "riot": "Riot shields stop what you throw. Pull the shield away first",
+  "burst": "Tap {ability2} to shove. Hold it to build a shield of debris",
+  "hover": "Hold {jump} in the air to hover",
+  "singularity": "Press {ability4} to tear everything loose. Press it again to let it all fly"
+}

@@ -3,7 +3,7 @@ import { damp, rayBox } from '../core/math';
 import type { PlayerDef } from '../data';
 import type { Entity } from '../entities/Entity';
 import { Warden } from '../entities/Warden';
-import { GRAVITY } from '../physics/PhysicsWorld';
+import { GRAVITY, Layer } from '../physics/PhysicsWorld';
 import type { Ability, AbilityContext } from './Ability';
 import { Cling } from './Cling';
 import { followRate, holdVelocity } from './holdSpring';
@@ -237,7 +237,29 @@ export class GrabAbility implements Ability {
       },
       physics,
     );
-    this.setTarget(hit?.entity ?? null);
+    const found = hit?.entity ?? null;
+    if (this.ctx.locked && (!found || !this.canLift(found))) this.setTarget(this.nearestLoose() ?? found);
+    else this.setTarget(found);
+  }
+
+  /** With the view locked on something that cannot be lifted, the reticle is no help in finding a thing to throw at it. */
+  private nearestLoose(): Entity | null {
+    const { camera, player, entities, physics, tuning } = this.ctx;
+    const from = player.position;
+    let best: Entity | null = null;
+    let least = tuning.get('grabRange');
+    for (const e of entities.all) {
+      if (e.kind !== 'prop' || !e.grabbable || e.held || !this.canLift(e)) continue;
+      const to = e.position.subtract(from);
+      // Straight ahead counts for more than off to the side; behind does not count.
+      const facing = Vector3.Dot(to, camera.forward) / Math.max(0.01, to.length());
+      if (facing < 0.2) continue;
+      const far = to.length() * (1.6 - 0.6 * facing);
+      if (far >= least || physics.raycast(camera.position, e.getBox().center, Layer.World)) continue;
+      best = e;
+      least = far;
+    }
+    return best;
   }
 
   private setTarget(entity: Entity | null): void {

@@ -86,8 +86,13 @@ const WEATHER: Record<Theme, Weather> = {
 const SHADOW_REACH = 34;
 const SHADOW_MAP = 2048;
 
+export interface Rendering {
+  /** Size of the shadow map, or 0 for no shadows. */
+  setShadows(size: number): void;
+}
+
 /** Lights, shadows, sky and effects: everything that needs a real GPU. */
-export function setupRendering(game: Game, atlasUrl: string): void {
+export function setupRendering(game: Game, atlasUrl: string): Rendering {
   const { scene, player, views, surface } = game;
   scene.skipPointerMovePicking = true;
   scene.fogMode = Scene.FOGMODE_LINEAR;
@@ -145,17 +150,23 @@ export function setupRendering(game: Game, atlasUrl: string): void {
   surface.diffuseTexture = gridTexture(game);
 
   const effects = new Effects(game);
-  const texel = (SHADOW_REACH * 2) / SHADOW_MAP;
   scene.onBeforeRenderObservable.add(() => {
     const eye = game.camera.position;
     sky.position.copyFrom(eye);
     // Whole-texel steps, or shadow edges would crawl as the player walks.
     const p = player.position;
     const ahead = game.camera.forward;
+    const texel = (SHADOW_REACH * 2) / shadows.mapSize;
     const snap = (v: number) => Math.round(v / (texel * 8)) * texel * 8;
     sun.position.set(snap(p.x + ahead.x * 14), 0, snap(p.z + ahead.z * 14)).subtractInPlace(sun.direction.scale(55));
     effects.update(scene.getEngine().getDeltaTime() / 1000);
   });
+  return {
+    setShadows(size) {
+      sun.shadowEnabled = size > 0;
+      if (size > 0 && shadows.mapSize !== size) shadows.mapSize = size;
+    },
+  };
 }
 
 /** Fades from haze at the horizon, where fog hides the far end, to the colour overhead. */

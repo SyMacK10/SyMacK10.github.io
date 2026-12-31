@@ -37,6 +37,8 @@ export interface EnemyContext {
   /** Ask for reinforcements; false if there are plenty already. */
   call(count: number, below: number): boolean;
   thud(point: Vector3, strength: number): void;
+  /** A shot that is over at once, and so is no projectile. */
+  crack(point: Vector3): void;
   spawn(type: string, floor: Vector3): Enemy;
   /** Whether a blast or bullet of this strength breaks or kills it is up to the game. */
   hit(entity: Entity, damage: number): void;

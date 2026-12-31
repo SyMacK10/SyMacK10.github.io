@@ -54,6 +54,7 @@ export class Marksman extends Enemy {
     if (this.windup > 0) return;
     this.cooldown = shotCooldown * (0.8 + Math.random() * 0.5);
     this.flash = SHOT_TIME;
+    ctx.crack(from);
     this.look?.animator.overlay('shoot', { restart: true });
     this.shoot(ctx, from, hit?.body ? this.physics.owners.get(hit.body) : undefined);
   }

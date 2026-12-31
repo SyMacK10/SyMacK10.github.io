@@ -33,6 +33,10 @@ export class CameraRig {
   pitch = 0;
   /** Reticle direction, without shake. */
   readonly forward = new Vector3(0, 0, 1);
+  /** Tilt to the side, for someone about to fall over. */
+  roll = 0;
+  /** Scales every shake, to taste. */
+  shake = 1;
   /** Current distance behind the shoulder. */
   distance = 0;
 
@@ -63,7 +67,7 @@ export class CameraRig {
 
   reset(yaw = 0): void {
     this.yaw = yaw;
-    this.pitch = 0;
+    this.pitch = this.roll = 0;
     this.yawRate = this.pitchRate = this.trauma = 0;
     directionFromAngles(this.yaw, this.pitch, this.forward);
   }
@@ -143,13 +147,13 @@ export class CameraRig {
   private applyRotation(dt: number): void {
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     this.shakeTime += dt;
-    const s = this.trauma * this.trauma;
+    const s = this.trauma * this.trauma * this.shake;
     const t = this.shakeTime;
     const wobble = (f: number, phase: number) => Math.sin(t * f + phase) * 0.6 + Math.sin(t * f * 1.73 + phase * 2) * 0.4;
     this.camera.rotation.set(
       -this.pitch + s * 0.035 * wobble(61, 1),
       this.yaw + s * 0.035 * wobble(53, 2),
-      s * 0.05 * wobble(47, 3),
+      this.roll + s * 0.05 * wobble(47, 3),
     );
   }
 }

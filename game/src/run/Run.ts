@@ -13,13 +13,14 @@ import { Trains } from '../world/Trains';
 import { Heat } from './Heat';
 import { Lab } from './Lab';
 import { PickMenu } from './PickMenu';
+import { Prologue } from './Prologue';
 import { WakeScene } from './WakeScene';
 
 /**
- * `wake`: the scene at the start of the day. `pick`: choosing a modifier. `tier`: a boss is down and
+ * `prologue`: the walk before the first day. `wake`: the scene at the start of the day. `pick`: choosing a modifier. `tier`: a boss is down and
  * the power grows. `over`: the result. `lab`: spending fragments before the next day.
  */
-export type Phase = 'wake' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
+export type Phase = 'prologue' | 'wake' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
 export type Outcome = 'captured' | 'escaped';
 
 export interface Banner {
@@ -50,6 +51,8 @@ const RECALL = 3;
 const SUPPRESSORS = 2;
 /** Set once the Warden has shown itself, so that it need not be introduced again. */
 const WARDEN_SEEN = 'warden';
+/** Set once the walk to work has been taken. */
+const PROLOGUE_SEEN = 'prologue';
 
 /** One day: up to four districts, each with gates, picks, heat, reinforcements and a boss, and how it ended. */
 export class Run {
@@ -63,6 +66,7 @@ export class Run {
   gates: Gate[] = [];
   readonly menu = new PickMenu();
   readonly lab: Lab;
+  prologue: Prologue | null = null;
   wake: WakeScene | null = null;
   banner: Banner = { title: '', text: '', id: 0 };
   time = 0;
@@ -87,6 +91,8 @@ export class Run {
     private readonly random: Random,
     /** Scenes before and a lab after. Without them one run follows straight after another. */
     private readonly loop: boolean,
+    /** The first run of all begins with a walk. */
+    private readonly opening = false,
   ) {
     const { events, director, profile } = game;
     this.off = events.on('death', ({ kind, entity }) => this.onDeath(kind, entity));
@@ -120,7 +126,7 @@ export class Run {
   }
 
   get objective(): string {
-    if (this.settled) return '';
+    if (this.settled || this.prologue) return '';
     const { boss } = this;
     if (this.segment.boss) {
       if (boss instanceof Warden && boss.broken) return boss.loose ? 'Throw it off the bridge' : 'Hold grab to tear it loose';
@@ -153,6 +159,17 @@ export class Run {
     }
     const { trains } = layout.def;
     if (trains) this.trains = new Trains(game, trains, layout.level.bounds.maxZ);
+    if (district === 0 && this.opening && !game.profile.knows(PROLOGUE_SEEN)) {
+      // Nobody is after the player yet.
+      this.prologue = new Prologue(game);
+      this.phase = 'prologue';
+      return;
+    }
+    this.begin();
+  }
+
+  private begin(): void {
+    const { game, layout, district } = this;
     this.enter();
     this.announce(district === 0 ? this.segment.block.name : layout.def.name, layout.def.arrival);
     if (district === 0 && this.loop) {
@@ -161,8 +178,23 @@ export class Run {
     }
   }
 
+  private faint(): void {
+    const { player, camera, level, profile } = this.game;
+    this.prologue = null;
+    this.phase = 'play';
+    profile.learn(PROLOGUE_SEEN);
+    player.reset(Vector3.FromArray(level.def.playerStart));
+    camera.reset();
+    this.begin();
+    this.game.settle();
+  }
+
   update(dt: number): void {
     const { game } = this;
+    if (this.prologue) {
+      if (this.prologue.update(dt)) this.faint();
+      return;
+    }
     if (this.winding > 0) {
       this.winding -= dt;
       if (this.winding <= 0) this.showResult();
@@ -223,6 +255,16 @@ export class Run {
       default:
         if (this.lab.update(dt, input)) this.game.reset();
     }
+  }
+
+  /** Call it a day: what was gathered is kept. */
+  giveUp(): void {
+    if (this.outcome) return;
+    this.prologue = null;
+    this.wake = null;
+    this.end('captured');
+    this.winding = 0;
+    this.showResult();
   }
 
   /** Debug and tests: break the current locks as if they had been hit. */

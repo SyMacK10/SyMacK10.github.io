@@ -35,10 +35,12 @@ import { Warden } from './entities/Warden';
 import { Feel } from './feel/Feel';
 import { ASSIST_CONE, applyAimAssist, type AssistTarget } from './input/aimAssist';
 import { InputManager } from './input/InputManager';
+import { LockOn } from './input/LockOn';
 import { Modifiers } from './modifiers/Modifiers';
 import { ImpactSystem } from './physics/ImpactSystem';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Materials } from './render/Materials';
+import { Coach } from './run/Coach';
 import { Profile } from './run/Profile';
 import { Run } from './run/Run';
 import { layOutDistrict, type DistrictLayout } from './world/District';
@@ -70,6 +72,8 @@ export interface GameOptions {
   seed?: number;
   /** Progress that outlasts a run. With it come the scenes before a run and the lab after; without, runs just repeat. */
   profile?: Profile;
+  /** Teach the controls as they are needed, and begin the very first run with the walk before it. */
+  guided?: boolean;
 }
 
 /** The whole simulation. Knows nothing about the DOM, so tests run it headless. */
@@ -96,12 +100,17 @@ export class Game {
   readonly hover: HoverAbility;
   readonly singularity: SingularityAbility;
   readonly modifiers: Modifiers;
+  readonly lockOn: LockOn;
+  /** Null unless the game is guided. */
+  readonly coach: Coach | null;
   level: Level;
   /** How far up the power tree, from 1. */
   tier = 1;
   /** Null in a test room. */
   run: Run | null = null;
   paused = false;
+  /** Called instead of a step while paused, with this frame's input. */
+  onPaused: ((dt: number) => void) | undefined;
   /** Fired by the named pause action; the page decides, since it also owns the mouse pointer. */
   onPauseAction: () => void = () => this.setPaused(!this.paused);
   /** The renderer hooks in here to light each new level. */
@@ -136,6 +145,8 @@ export class Game {
     const def = this.plan(0);
     this.level = this.buildLevel(def);
     this.player = new Player(this.views, this.physics, PLAYER, vec3(def.playerStart));
+    this.player.onHurt = (amount) => this.events.emit('hurt', { amount });
+    this.player.onMove = (what, speed) => this.events.emit(what, { point: this.player.position.clone(), speed });
     this.views.cast.onChange = (model) => {
       if (model === 'hero') this.player.look.view.restyle();
     };
@@ -152,6 +163,8 @@ export class Game {
       this.damage(e, amount);
     });
     this.telegraphs = new Telegraphs(scene);
+    this.projectiles.onFire = (from) => this.events.emit('shot', { point: from.clone(), heavy: false });
+    this.telegraphs.onAdd = (ground, kind) => this.events.emit('warning', { point: ground.clone(), memory: kind === 'memory' });
     this.beams = new Beams(scene);
     this.fields = new Fields(scene);
     this.director = new EnemyDirector(
@@ -187,6 +200,9 @@ export class Game {
       has: (id) => this.modifiers.has(id),
       spawnProp: (type, position) => this.spawnProp(type, position),
       hit: (e, amount) => this.hit(e, amount),
+      get locked() {
+        return game.lockOn.target;
+      },
       get posts() {
         return game.level.def.posts;
       },
@@ -196,6 +212,8 @@ export class Game {
     this.hover = new HoverAbility(context);
     this.singularity = new SingularityAbility(context);
     this.modifiers = new Modifiers(this);
+    this.lockOn = new LockOn(this);
+    this.coach = options.guided ? new Coach(this) : null;
     this.setTier(1);
   }
 
@@ -233,7 +251,8 @@ export class Game {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (paused) this.input.clearDevices();
+    // Whatever was pressed belongs to the menu, not to what comes after it.
+    this.input.clearDevices();
     this.input.clearEdges();
   }
 
@@ -243,17 +262,19 @@ export class Game {
     this.input.update(dt);
     if (this.input.pressed('pause')) this.onPauseAction();
     if (this.paused) {
+      this.onPaused?.(dt);
       // Edges made while paused are dropped: a body held at pause stays held afterwards.
       this.input.clearEdges();
       return;
     }
     if (dt === 0) return;
-    if (this.run && this.run.phase !== 'play') {
+    if (this.run && this.run.phase !== 'play' && this.run.phase !== 'prologue') {
       this.run.updateMenu(dt);
       if (this.run.phase === 'wake') for (const entity of this.entities.all) entity.updateView(dt);
       this.input.clearEdges();
       return;
     }
+    if (this.input.pressed('lock') && this.run?.phase !== 'prologue') this.lockOn.toggle();
     this.applyLook(dt);
     if (this.feel.update(dt)) {
       // Hit-stop: the world freezes but the view stays live. Edges wait for the next step.
@@ -359,6 +380,7 @@ export class Game {
     this.beams.clear();
     this.entities.clear();
     this.feel.clear();
+    this.lockOn.clear();
   }
 
   private load(def: LevelDef): void {
@@ -386,16 +408,18 @@ export class Game {
     for (const [x, z, yaw] of def.hoists ?? []) this.hang(x, z, yaw);
     this.director.dropHeight = Math.min(DROP_HEIGHT, def.ceiling - 1.6);
     if (this.layout) {
-      this.run ??= new Run(this, this.random, this.options.profile !== undefined);
+      this.run ??= new Run(this, this.random, this.options.profile !== undefined, this.options.guided);
       this.run.arrive(this.layout, district);
     }
     this.camera.update(1, player, this.tuning.get('cameraDistance'));
     // Let everyone find their feet before they are looked at.
-    if (this.run?.phase === 'wake') {
-      for (let i = 0; i < SETTLE_STEPS; i++) {
-        this.physics.step(1 / 60);
-        for (const entity of this.entities.all) entity.update(1 / 60);
-      }
+    if (this.run?.phase === 'wake') this.settle();
+  }
+
+  settle(): void {
+    for (let i = 0; i < SETTLE_STEPS; i++) {
+      this.physics.step(1 / 60);
+      for (const entity of this.entities.all) entity.update(1 / 60);
     }
   }
 
@@ -409,7 +433,11 @@ export class Game {
 
   private step(dt: number): void {
     // A finished run plays itself out without the player.
-    const input = this.run?.settled ? this.idle : this.input;
+    const { prologue } = this.run ?? {};
+    const input = this.run?.settled || prologue ? this.idle : this.input;
+    // Before the powers there is only walking.
+    this.idle.move.x = this.input.move.x * (prologue?.pace ?? 0);
+    this.idle.move.y = this.input.move.y * (prologue?.pace ?? 0);
     this.beams.begin();
     this.modifiers.update(dt);
     this.player.update(dt, input, this.camera.yaw, this.camera.pitch);
@@ -417,6 +445,7 @@ export class Game {
     this.fields.update(dt);
     this.abilities.update(dt, input, this.suppressed);
     this.run?.update(dt);
+    this.coach?.update(dt);
     this.director.update(dt);
     for (const entity of [...this.entities.all]) {
       entity.update(dt);
@@ -460,8 +489,13 @@ export class Game {
 
   private applyLook(dt: number): void {
     const { look, move } = this.input;
-    if (this.run?.settled) {
+    if (this.run?.settled || this.run?.prologue?.awake === false) {
       this.camera.look(0, 0, dt);
+      return;
+    }
+    if (this.lockOn.target) {
+      const turn = this.lockOn.steer(look, dt);
+      this.camera.look(turn.x, turn.y, dt);
       return;
     }
     if (this.input.device !== 'gamepad') {

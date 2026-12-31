@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Rig } from '../anim/Rig';
 import { clamp } from '../core/math';
 import type { Pack } from './Pack';
@@ -7,8 +7,11 @@ import type { Pack } from './Pack';
 /** How one character is dressed. Only for show: none of it changes a hitbox. */
 export interface Look {
   /** Which body to wear, and whose texture it is painted with. */
-  mesh: string;
-  skin: string;
+  mesh?: string;
+  skin?: string;
+  /** Instead of those two: a body put together from a head and an outfit. */
+  head?: string;
+  outfit?: string;
   /** New colours by zone, as #rrggbb. Zones left out keep the original. */
   colors?: Record<string, string>;
   /** Thickness of the body and limbs. */
@@ -20,7 +23,7 @@ export interface Look {
 }
 
 /** What a player may change about the hero. */
-export type LookChange = Pick<Look, 'colors' | 'build' | 'height'>;
+export type LookChange = Pick<Look, 'colors' | 'build' | 'height' | 'head' | 'outfit'>;
 
 export const BUILD_RANGE = [0.85, 1.25] as const;
 export const HEIGHT_RANGE = [0.93, 1.07] as const;
@@ -30,6 +33,15 @@ const STEADY: Record<string, number> = { head: 0, neck: 0.3, hand: 0.4, foot: 0.
 
 /** Without the downloaded people, these fill in with a body that is there. */
 const STAND_INS: Record<string, string> = { marksman: 'agent', suppressor: 'riot', controller: 'agent', commander: 'captain' };
+
+/** Where one part's picture sits in a texture shared by several, as shares of the whole. */
+interface Tile {
+  skin: string;
+  x: number;
+  y: number;
+  wide: number;
+  tall: number;
+}
 
 /** Everyone in the game: bodies, animations and how each kind of character is dressed. */
 export class Cast {
@@ -61,6 +73,31 @@ export class Cast {
     return all[Math.floor(Math.random() * all.length)];
   }
 
+  /** The heads or outfits there are to choose from. */
+  choices(part: 'head' | 'outfit'): string[] {
+    return this.pack.named(`${part}-`);
+  }
+
+  /** The pictures a model is painted with, side by side, and the size they add up to. */
+  sheet(model: string): { width: number; height: number; tiles: Tile[] } {
+    return this.lay(this.looks.get(model));
+  }
+
+  /** The same for a look nobody wears yet. */
+  lay(look: Look | undefined): { width: number; height: number; tiles: Tile[] } {
+    const skins = look?.head && look.outfit ? [`outfit-${look.outfit}`, `head-${look.head}`] : [look?.skin ?? ''];
+    const sizes = skins.map((s) => this.pack.pictures[s] ?? 1);
+    const width = sizes.reduce((a, b) => a + b, 0);
+    const height = Math.max(...sizes);
+    let x = 0;
+    const tiles = skins.map((skin, i) => {
+      const tile = { skin, x: x / width, y: 0, wide: sizes[i] / width, tall: sizes[i] / height };
+      x += sizes[i];
+      return tile;
+    });
+    return { width, height, tiles };
+  }
+
   height(model: string): number {
     return this.looks.get(model)?.height ?? 1;
   }
@@ -71,7 +108,10 @@ export class Cast {
     const next = { ...look, ...change };
     next.build = clamp(next.build ?? 1, ...BUILD_RANGE);
     next.height = clamp(next.height ?? 1, ...HEIGHT_RANGE);
-    if (next.build !== (look.build ?? 1)) this.built.delete(model);
+    for (const part of ['head', 'outfit'] as const) {
+      if (next[part] !== look[part] && !this.pack.has(`${part}-${next[part]}`)) next[part] = look[part];
+    }
+    if (next.build !== (look.build ?? 1) || next.head !== look.head || next.outfit !== look.outfit) this.built.delete(model);
     this.looks.set(model, next);
     this.onChange?.(model);
   }
@@ -81,7 +121,7 @@ export class Cast {
     let out = this.built.get(model);
     if (!out) {
       const look = this.looks.get(model);
-      out = this.pack.vertexData(look?.mesh ?? STAND_INS[model] ?? model);
+      out = look?.head && look.outfit ? this.assemble(look) : this.pack.vertexData(look?.mesh ?? STAND_INS[model] ?? model);
       const build = look?.build ?? 1;
       if (build !== 1) {
         out = out.clone();
@@ -89,6 +129,41 @@ export class Cast {
       }
       this.built.set(model, out);
     }
+    return out;
+  }
+
+  /** One body out of a head and an outfit, with their texture coordinates moved to each one's tile. */
+  private assemble(look: Look): VertexData {
+    const parts = this.lay(look).tiles.map((tile) => ({ tile, data: this.pack.vertexData(tile.skin) }));
+    const count = parts.reduce((n, { data }) => n + (data.positions as Float32Array).length / 3, 0);
+    const join = (key: 'positions' | 'normals' | 'uvs' | 'matricesIndices' | 'matricesWeights', size: number) => {
+      const all = new Float32Array(count * size);
+      let at = 0;
+      for (const { data } of parts) {
+        all.set(data[key] as Float32Array, at);
+        at += (data[key] as Float32Array).length;
+      }
+      return all;
+    };
+    const out = new VertexData();
+    out.positions = join('positions', 3);
+    out.normals = join('normals', 3);
+    out.matricesIndices = join('matricesIndices', 4);
+    out.matricesWeights = join('matricesWeights', 4);
+    const uvs = (out.uvs = join('uvs', 2));
+    const index: number[] = [];
+    let start = 0;
+    for (const { tile, data } of parts) {
+      const n = (data.positions as Float32Array).length / 3;
+      for (let i = start; i < start + n; i++) {
+        uvs[i * 2] = tile.x + uvs[i * 2] * tile.wide;
+        // Tiles hang from the top edge, and v counts from the bottom.
+        uvs[i * 2 + 1] = 1 - (1 - uvs[i * 2 + 1]) * tile.tall;
+      }
+      for (const i of data.indices as Uint16Array) index.push(i + start);
+      start += n;
+    }
+    out.indices = Uint32Array.from(index);
     return out;
   }
 

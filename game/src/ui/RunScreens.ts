@@ -83,20 +83,22 @@ export class RunScreens {
   update(): void {
     const { run, input } = this.game;
     for (const [screen, phase] of [
-      [this.wake, 'wake'], [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
+      [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
     ] as const) {
       screen.hidden = run?.phase !== phase;
     }
+    const scene = run?.prologue ?? run?.wake ?? null;
+    this.wake.hidden = !scene;
+    this.wake.dataset.letterbox = String(run?.phase === 'wake');
+    if (scene) {
+      setText(this.caption, scene.caption.text);
+      this.caption.style.opacity = String(scene.caption.alpha);
+      this.lids.style.opacity = String(scene.dark);
+    }
     if (!run) return;
     const hints = MENU_PROMPTS[input.device];
+    setText(this.skip, run.phase === 'wake' ? hints.skip : '');
     switch (run.phase) {
-      case 'wake':
-        if (!run.wake) return;
-        setText(this.caption, run.wake.caption.text);
-        this.caption.style.opacity = String(run.wake.caption.alpha);
-        this.lids.style.opacity = String(run.wake.dark);
-        setText(this.skip, hints.skip);
-        break;
       case 'pick':
         this.fill(run.menu.options, () => this.cards.replaceChildren(...run.menu.options.map(card)));
         [...this.cards.children].forEach((c, i) => c.toggleAttribute('data-on', i === run.menu.highlight));

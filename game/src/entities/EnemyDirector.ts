@@ -89,6 +89,10 @@ export class EnemyDirector implements EnemyContext {
     this.events.emit('thud', { point, strength });
   }
 
+  crack(point: Vector3): void {
+    this.events.emit('shot', { point, heavy: true });
+  }
+
   requestShot(): boolean {
     if (this.shotTimer > 0) return false;
     this.shotTimer = SHOT_SPACING;

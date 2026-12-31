@@ -7,6 +7,7 @@ export const BUTTON_ACTIONS = [
   'jump',
   'dodge',
   'pause',
+  'lock',
   'confirm',
   'menuLeft',
   'menuRight',
@@ -36,6 +37,7 @@ export const KEYBOARD_MOUSE = {
     jump: ['Space'],
     dodge: ['ShiftLeft', 'ShiftRight'],
     pause: ['Escape'],
+    lock: ['Mouse1', 'KeyF'],
     confirm: ['Mouse0', 'Space', 'Enter'],
     menuLeft: ['KeyA', 'ArrowLeft'],
     menuRight: ['KeyD', 'ArrowRight'],
@@ -62,6 +64,7 @@ export const GAMEPAD = {
     jump: [0], // A
     dodge: [1], // B
     pause: [9], // Menu
+    lock: [11], // right stick, pressed
     confirm: [0], // A
     menuLeft: [14], // D-pad
     menuRight: [15],
@@ -86,19 +89,28 @@ export const GAMEPAD = {
   releaseAt: 0.25,
 };
 
-/** Shown in play. The later ones appear with the tier that brings them. */
-export const PROMPTS: Record<DeviceId, { base: string; tiers: string[]; end: string }> = {
+/** What to call each control on screen. */
+export const KEY_NAMES: Record<DeviceId, Record<string, string>> = {
   keyboardMouse: {
-    base: 'WASD move · Hold LMB grab, release to launch · Space jump · Shift dodge',
-    tiers: ['RMB burst: tap or hold', 'Hold Space in the air: hover', 'Q singularity'],
-    end: 'Esc pause',
+    move: 'W A S D', look: 'the mouse', grab: 'the left button', ability2: 'the right button', ability4: 'Q', jump: 'Space', dodge: 'Shift', lock: 'the middle button or F',
   },
   gamepad: {
-    base: 'LS move · RS aim · Hold RT grab, release to launch · A jump · B dodge',
-    tiers: ['LT burst: tap or hold', 'Hold A in the air: hover', 'Y singularity'],
-    end: 'Menu pause',
+    move: 'the left stick', look: 'the right stick', grab: 'RT', ability2: 'LT', ability4: 'Y', jump: 'A', dodge: 'B', lock: 'the right stick',
   },
 };
+
+/** Every control, for the pause screen: what it does, then its key or button. `tier` is the power it comes with. */
+export const CONTROLS: { does: string; keys: Record<DeviceId, string>; tier?: number }[] = [
+  { does: 'Move', keys: { keyboardMouse: 'W A S D', gamepad: 'Left stick' } },
+  { does: 'Aim', keys: { keyboardMouse: 'Mouse', gamepad: 'Right stick' } },
+  { does: 'Grab, let go to launch', keys: { keyboardMouse: 'Left button, held', gamepad: 'RT, held' } },
+  { does: 'Jump', keys: { keyboardMouse: 'Space', gamepad: 'A' } },
+  { does: 'Dodge', keys: { keyboardMouse: 'Shift', gamepad: 'B' } },
+  { does: 'Lock on, flick to switch', keys: { keyboardMouse: 'Middle button or F', gamepad: 'Press right stick' } },
+  { does: 'Burst: tap, or hold for a shield', keys: { keyboardMouse: 'Right button', gamepad: 'LT' }, tier: 2 },
+  { does: 'Hover, in the air', keys: { keyboardMouse: 'Space, held', gamepad: 'A, held' }, tier: 3 },
+  { does: 'Singularity', keys: { keyboardMouse: 'Q', gamepad: 'Y' }, tier: 4 },
+];
 
 /** Key or button of each ability slot, for the icons. */
 export const SLOT_LABELS: Record<DeviceId, string[]> = {

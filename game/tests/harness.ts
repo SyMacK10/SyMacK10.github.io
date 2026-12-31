@@ -74,17 +74,18 @@ export interface HarnessOptions {
   cast?: Cast;
   /** With progress come the scenes before a run and the lab after it. */
   profile?: Profile;
+  guided?: boolean;
   /** Start here, with the powers that go with it. */
   district?: number;
 }
 
-export async function createGame({ populate = false, seed, room, cast, profile, district }: HarnessOptions = {}) {
+export async function createGame({ populate = false, seed, room, cast, profile, district, guided }: HarnessOptions = {}) {
   const havok = await HavokPhysics({ wasmBinary });
   const scene = new Scene(new NullEngine());
   const device = new FakeDevice();
   const tuning = new Tuning();
   if (useCast && castPack) cast ??= new Cast(castPack, LOOKS);
-  const options = seed === undefined ? { pack, cast, room: { ...ROOM, ...room } } : { pack, cast, seed, profile };
+  const options = seed === undefined ? { pack, cast, room: { ...ROOM, ...room } } : { pack, cast, seed, profile, guided };
   const game = new Game(scene, havok, new InputManager([device]), tuning, options);
   if (populate || seed !== undefined) game.start();
   if (district) {

@@ -74,8 +74,12 @@ describe.skipIf(!castPack)('the fetched people', () => {
     for (const model of ['hero', ...rigged.map((e) => e.model)]) expect(LOOKS[model], model).toBeDefined();
     for (const [model, look] of Object.entries(LOOKS)) {
       for (const other of look.others ?? []) expect(LOOKS[other], other).toBeDefined();
-      expect(people.vertexData(look.mesh).matricesWeights, model).toBeTruthy();
-      for (const zone of Object.keys(look.colors ?? {})) expect(people.zones[look.skin], model).toHaveProperty(zone);
+      const parts = look.head ? [`head-${look.head}`, `outfit-${look.outfit}`] : [look.mesh ?? ''];
+      for (const part of parts) expect(people.vertexData(part).matricesWeights, part).toBeTruthy();
+      const skins = look.head ? parts : [look.skin ?? ''];
+      for (const zone of Object.keys(look.colors ?? {})) {
+        expect(skins.some((skin) => zone in people.zones[skin]), `${model} ${zone}`).toBe(true);
+      }
     }
     // Nothing plays the old pack's cheer.
     for (const clip of Object.keys(packManifest.clips).filter((c) => c !== 'cheer')) expect(people.hasClip(clip), clip).toBe(true);

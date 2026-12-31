@@ -35,6 +35,16 @@ export interface GameEvents {
   singularity: { on: boolean; point: Vector3 };
   /** A train is about to come through. */
   train: { x: number };
+  /** An enemy fired. */
+  shot: { point: Vector3; heavy: boolean };
+  /** A mark on the ground: something will land there. `memory` if it has happened to the player before. */
+  warning: { point: Vector3; memory: boolean };
+  /** The player lost health. */
+  hurt: { amount: number };
+  dodge: { point: Vector3 };
+  jump: { point: Vector3 };
+  /** The player came down; `speed` is how fast. */
+  land: { point: Vector3; speed: number };
   impact: ImpactEvent;
   /** `entity` is undefined for the player, who is not a physics entity. */
   death: { kind: 'player' | 'enemy' | 'prop'; entity: Entity | undefined };

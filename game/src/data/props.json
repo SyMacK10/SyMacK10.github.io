@@ -1,57 +1,57 @@
 {
   "crate": {
-    "model": "crate",
+    "model": "crate", "sound": "wood",
     "weight": 20, "health": 150, "friction": 0.6, "restitution": 0.15,
     "parts": [{ "size": [1, 0.88, 1], "offset": [0, 0, 0] }]
   },
   "carton": {
-    "model": "carton",
+    "model": "carton", "sound": "soft",
     "weight": 10, "health": 60, "friction": 0.6, "restitution": 0.15,
     "parts": [{ "size": [0.76, 0.84, 0.76], "offset": [0, 0, 0] }]
   },
   "heavyCrate": {
-    "model": "crate", "scale": 1.4, "tint": [0.62, 0.62, 0.7],
+    "model": "crate", "sound": "wood", "scale": 1.4, "tint": [0.62, 0.62, 0.7],
     "weight": 160, "health": 600, "friction": 0.7, "restitution": 0.05,
     "parts": [{ "size": [1.4, 1.23, 1.4], "offset": [0, 0, 0] }]
   },
   "bench": {
-    "model": "bench",
+    "model": "bench", "sound": "wood",
     "weight": 60, "health": 350, "friction": 0.6, "restitution": 0.1,
     "parts": [{ "size": [2, 0.5, 0.75], "offset": [0, 0, 0] }]
   },
   "barrier": {
-    "model": "barrier",
+    "model": "barrier", "sound": "stone",
     "weight": 90, "health": 500, "friction": 0.7, "restitution": 0.05,
     "parts": [{ "size": [2, 0.87, 0.48], "offset": [0, 0, 0] }]
   },
   "hydrant": {
-    "model": "hydrant",
+    "model": "hydrant", "sound": "metal",
     "weight": 45, "health": 300, "friction": 0.6, "restitution": 0.1,
     "parts": [{ "size": [0.5, 1.1, 0.5], "offset": [0, 0, 0], "round": true }]
   },
   "table": {
-    "model": "table",
+    "model": "table", "sound": "wood",
     "weight": 30, "health": 160, "friction": 0.6, "restitution": 0.1,
     "parts": [{ "size": [1.6, 0.64, 1.2], "offset": [0, 0, 0] }]
   },
   "barrel": {
-    "model": "barrel",
+    "model": "barrel", "sound": "plate",
     "weight": 40, "health": 220, "friction": 0.5, "restitution": 0.2,
     "parts": [{ "size": [0.78, 0.8, 0.78], "offset": [0, 0, 0], "round": true }]
   },
   "fuel": {
-    "model": "fuel",
+    "model": "fuel", "sound": "plate",
     "weight": 45, "health": 40, "friction": 0.5, "restitution": 0.1,
     "blast": { "radius": 5, "damage": 130 },
     "parts": [{ "size": [0.74, 1.05, 0.74], "offset": [0, 0, 0], "round": true }]
   },
   "pallet": {
-    "model": "pallet", "scale": 0.6,
+    "model": "pallet", "sound": "wood", "scale": 0.6,
     "weight": 35, "health": 180, "friction": 0.6, "restitution": 0.1,
     "parts": [{ "size": [1.92, 0.24, 1.92], "offset": [0, 0, 0] }]
   },
   "dumpster": {
-    "model": "dumpster",
+    "model": "dumpster", "sound": "plate",
     "weight": 340, "health": 2500, "friction": 0.8, "restitution": 0.05,
     "parts": [{ "size": [2.8, 1.5, 1.7], "offset": [0, 0, 0] }]
   },
@@ -88,22 +88,22 @@
     ]
   },
   "riotShield": {
-    "model": "riot_shield",
+    "model": "riot_shield", "sound": "metal",
     "weight": 15, "health": 260, "friction": 0.5, "restitution": 0.1,
     "parts": [{ "size": [1, 1.36, 0.12], "offset": [0, 0, 0] }]
   },
   "captainShield": {
-    "model": "captain_shield",
+    "model": "captain_shield", "sound": "metal",
     "weight": 40, "health": 700, "friction": 0.5, "restitution": 0.1,
     "parts": [{ "size": [1.74, 2.2, 0.18], "offset": [0, 0, 0] }]
   },
   "lock": {
-    "model": "lock", "armoured": true,
+    "model": "lock", "sound": "metal", "armoured": true,
     "health": 240, "friction": 0.5, "restitution": 0.2,
     "parts": [{ "size": [1.2, 1.2, 0.4], "offset": [0, 0, 0] }]
   },
   "hook": {
-    "model": "hook", "armoured": true,
+    "model": "hook", "sound": "metal", "armoured": true,
     "health": 40, "friction": 0.5, "restitution": 0.2,
     "parts": [{ "size": [1.1, 1, 1.1], "offset": [0, 0, 0] }]
   },
@@ -121,22 +121,22 @@
     ]
   },
   "rubble": {
-    "model": "rubble",
+    "model": "rubble", "sound": "stone",
     "weight": 26, "health": 70, "friction": 0.7, "restitution": 0.1,
     "parts": [{ "size": [0.7, 0.46, 0.58], "offset": [0, 0, 0] }]
   },
   "sandbags": {
-    "model": "sandbags",
+    "model": "sandbags", "sound": "soft",
     "weight": 80, "health": 260, "friction": 0.9, "restitution": 0,
     "parts": [{ "size": [2.2, 0.94, 0.44], "offset": [0, 0, 0] }]
   },
   "turnstile": {
-    "model": "turnstile",
+    "model": "turnstile", "sound": "metal",
     "weight": 55, "health": 300, "friction": 0.6, "restitution": 0.1,
     "parts": [{ "size": [0.5, 1.1, 1.55], "offset": [0, 0.05, 0] }]
   },
   "kiosk": {
-    "model": "kiosk",
+    "model": "kiosk", "sound": "plate",
     "weight": 420, "health": 2500, "friction": 0.8, "restitution": 0.05,
     "parts": [{ "size": [3.4, 2.46, 2], "offset": [0, 0.07, 0] }]
   }
