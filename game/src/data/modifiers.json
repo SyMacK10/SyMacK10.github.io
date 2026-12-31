@@ -1,0 +1,14 @@
+[
+  { "id": "crush", "name": "Crush charge", "tree": "gravity", "text": "Hold a body for 1.5 seconds and it implodes when it lands." },
+  { "id": "volatile", "name": "Volatile", "tree": "gravity", "text": "Thrown enemies explode on impact." },
+  { "id": "ricochet", "name": "Ricochet", "tree": "gravity", "text": "A throw that hits an enemy bounces on to the next one." },
+  { "id": "echo", "name": "Echo", "tree": "gravity", "text": "Each throw drags a second loose object along to the same spot." },
+  { "id": "well", "name": "Gravity well", "tree": "gravity", "text": "Where a throw lands, nearby enemies are pulled in and off their feet." },
+  { "id": "hang", "name": "Hang time", "tree": "gravity", "text": "Holding a body in mid-air makes you float." },
+  { "id": "slip", "name": "Slipstream", "tree": "gravity", "text": "Every throw gives you a burst of speed." },
+  { "id": "soak", "name": "Shot sponge", "tree": "gravity", "text": "Held bodies swallow nearby shots. Each one makes the throw hit harder." },
+  { "id": "siphon", "name": "Siphon", "tree": "shared", "text": "Takedowns restore 5 health." },
+  { "id": "bowl", "name": "Bowling", "tree": "shared", "text": "Dodging through enemies knocks them over." },
+  { "id": "reflect", "name": "Return to sender", "tree": "shared", "text": "Shots you dodge through fly back at the shooter." },
+  { "id": "cool", "name": "Cool head", "tree": "shared", "text": "Takedowns no longer raise heat." }
+]

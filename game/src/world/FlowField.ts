@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { lineBox, type OrientedBox } from '../core/math';
+import { clamp, lineBox, type OrientedBox } from '../core/math';
 
 const DOWN = new Vector3(0, -1, 0);
 const PROBE_Y = 100;
@@ -24,7 +24,8 @@ const NEIGHBOURS = [
  * 1 m grid, and each enemy walks downhill. Cost does not grow with the number of enemies.
  */
 export class FlowField {
-  readonly size: number;
+  private readonly width: number;
+  private readonly depth: number;
   private readonly heights: Float32Array;
   private readonly distance: Uint16Array;
   private readonly occupied: Uint8Array;
@@ -32,20 +33,22 @@ export class FlowField {
 
   constructor(
     solids: readonly OrientedBox[],
-    private readonly halfSize: number,
+    private readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
     agentRadius: number,
     agentHeight: number,
   ) {
-    this.size = halfSize * 2;
-    const n = this.size * this.size;
+    this.width = Math.round(bounds.maxX - bounds.minX);
+    this.depth = Math.round(bounds.maxZ - bounds.minZ);
+    const n = this.width * this.depth;
     this.heights = new Float32Array(n);
     this.distance = new Uint16Array(n).fill(UNREACHED);
     this.occupied = new Uint8Array(n);
     this.queue = new Int32Array(n);
 
-    const surface = (x: number, z: number) => standingHeight(solids, x, z, agentHeight);
+    const near = this.bucket(solids, agentRadius);
     for (let i = 0; i < n; i++) {
       const { x, z } = this.cellCenter(i);
+      const surface = (px: number, pz: number) => standingHeight(near[i], px, pz, agentHeight);
       const h = surface(x, z);
       let clear = h > BLOCKED;
       for (const [dx, dz] of NEIGHBOURS) {
@@ -63,13 +66,13 @@ export class FlowField {
     const probe = new Vector3();
     for (const box of boxes) {
       const reach = box.half.length() + agentRadius;
-      const x0 = this.toCell(box.center.x - reach);
-      const x1 = this.toCell(box.center.x + reach);
-      const z0 = this.toCell(box.center.z - reach);
-      const z1 = this.toCell(box.center.z + reach);
+      const x0 = this.toCol(box.center.x - reach);
+      const x1 = this.toCol(box.center.x + reach);
+      const z0 = this.toRow(box.center.z - reach);
+      const z1 = this.toRow(box.center.z + reach);
       for (let cz = z0; cz <= z1; cz++) {
         for (let cx = x0; cx <= x1; cx++) {
-          const i = cz * this.size + cx;
+          const i = cz * this.width + cx;
           const { x, z } = this.cellCenter(i);
           const hit = lineBox(probe.set(x, PROBE_Y, z), DOWN, box, agentRadius);
           if (!hit) continue;
@@ -119,6 +122,12 @@ export class FlowField {
     return length < 0.05 ? null : out.scaleInPlace(1 / length);
   }
 
+  /** Floor height near a point, or null where nothing can stand. */
+  floorAt(p: Vector3): number | null {
+    const i = this.nearestFree(p);
+    return i < 0 ? null : this.heights[i];
+  }
+
   /** Floor positions with standing room, for spawning. */
   freeCells(): Vector3[] {
     const cells: Vector3[] = [];
@@ -140,24 +149,24 @@ export class FlowField {
 
   /** Neighbour index if it can be walked to, else -1. */
   private step(i: number, dx: number, dz: number): number {
-    const x = (i % this.size) + dx;
-    const z = Math.floor(i / this.size) + dz;
-    if (x < 0 || z < 0 || x >= this.size || z >= this.size) return -1;
-    const j = z * this.size + x;
+    const x = (i % this.width) + dx;
+    const z = Math.floor(i / this.width) + dz;
+    if (x < 0 || z < 0 || x >= this.width || z >= this.depth) return -1;
+    const j = z * this.width + x;
     return this.isFree(j) && Math.abs(this.heights[j] - this.heights[i]) <= MAX_STEP ? j : -1;
   }
 
   /** Closest free cell, so bodies against walls or on top of props still have a place in the field. */
   private nearestFree(p: Vector3): number {
-    const cx = this.toCell(p.x);
-    const cz = this.toCell(p.z);
+    const cx = this.toCol(p.x);
+    const cz = this.toRow(p.z);
     for (let r = 0; r <= 5; r++) {
       let best = -1;
       let bestDistance = Infinity;
-      for (let z = Math.max(0, cz - r); z <= Math.min(this.size - 1, cz + r); z++) {
-        for (let x = Math.max(0, cx - r); x <= Math.min(this.size - 1, cx + r); x++) {
+      for (let z = Math.max(0, cz - r); z <= Math.min(this.depth - 1, cz + r); z++) {
+        for (let x = Math.max(0, cx - r); x <= Math.min(this.width - 1, cx + r); x++) {
           if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) !== r) continue;
-          const i = z * this.size + x;
+          const i = z * this.width + x;
           if (!this.isFree(i)) continue;
           const c = this.cellCenter(i);
           // Prefer the same level: standing under a ledge is not the same place as on it.
@@ -174,15 +183,36 @@ export class FlowField {
   }
 
   private indexAt(p: Vector3): number {
-    return this.toCell(p.z) * this.size + this.toCell(p.x);
+    return this.toRow(p.z) * this.width + this.toCol(p.x);
   }
 
-  private toCell(v: number): number {
-    return Math.min(this.size - 1, Math.max(0, Math.floor(v + this.halfSize)));
+  private toCol(x: number): number {
+    return clamp(Math.floor(x - this.bounds.minX), 0, this.width - 1);
+  }
+
+  private toRow(z: number): number {
+    return clamp(Math.floor(z - this.bounds.minZ), 0, this.depth - 1);
   }
 
   private cellCenter(i: number): { x: number; z: number } {
-    return { x: (i % this.size) + 0.5 - this.halfSize, z: Math.floor(i / this.size) + 0.5 - this.halfSize };
+    return { x: (i % this.width) + 0.5 + this.bounds.minX, z: Math.floor(i / this.width) + 0.5 + this.bounds.minZ };
+  }
+
+  /** For each cell, only the solids that can matter there. */
+  private bucket(solids: readonly OrientedBox[], margin: number): OrientedBox[][] {
+    const cells: OrientedBox[][] = Array.from({ length: this.width * this.depth }, () => []);
+    for (const box of solids) {
+      const flat = Math.abs(box.rotation.x) + Math.abs(box.rotation.y) + Math.abs(box.rotation.z) < 1e-6;
+      const reach = box.half.length();
+      const rx = (flat ? box.half.x : reach) + margin + 1;
+      const rz = (flat ? box.half.z : reach) + margin + 1;
+      for (let z = this.toRow(box.center.z - rz); z <= this.toRow(box.center.z + rz); z++) {
+        for (let x = this.toCol(box.center.x - rx); x <= this.toCol(box.center.x + rx); x++) {
+          cells[z * this.width + x].push(box);
+        }
+      }
+    }
+    return cells;
   }
 }
 

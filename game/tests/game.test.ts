@@ -1,22 +1,10 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../src/entities/Entity';
-import { PLAZA } from '../src/data';
 import { Layer } from '../src/physics/PhysicsWorld';
-import { createGame } from './harness';
+import { HALF_SIZE, ROOM, aimAt, createGame } from './harness';
 
 const up = (e: Entity) => Vector3.Up().applyRotationQuaternion(e.view.mesh.rotationQuaternion as Quaternion).y;
-
-/** Turn the view so the reticle sits on a point. */
-function aimAt(game: Awaited<ReturnType<typeof createGame>>['game'], p: Vector3) {
-  for (let i = 0; i < 8; i++) {
-    const d = p.subtract(game.camera.position);
-    game.camera.yaw = Math.atan2(d.x, d.z);
-    game.camera.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-    game.camera.look(0, 0, 0);
-    game.camera.update(1, game.player, game.tuning.get('cameraDistance'));
-  }
-}
 
 describe('player', () => {
   it('runs, jumps and dodges', async () => {
@@ -61,7 +49,7 @@ describe('player', () => {
 describe('camera', () => {
   it('never enters or crosses a wall, from anywhere, looking anywhere', async () => {
     const { game } = await createGame();
-    const cells = game.director.flow.freeCells();
+    const cells = game.flow.freeCells();
     let pulledIn = 0;
     for (let i = 0; i < 1500; i++) {
       const cell = cells[(i * 7919) % cells.length];
@@ -71,7 +59,7 @@ describe('camera', () => {
       game.camera.look(0, 0, 0);
       game.camera.update(1, game.player, 4);
       const c = game.camera.position;
-      for (const s of game.plaza.solids) {
+      for (const s of game.level.solids) {
         const local = c.subtract(s.center).applyRotationQuaternion(Quaternion.Inverse(s.rotation));
         const gap = Math.max(
           Math.abs(local.x) - s.half.x,
@@ -111,7 +99,7 @@ describe('grab and launch', () => {
     game.player.teleport(new Vector3(0, 0.95, -10));
     const low = game.spawnProp('crate', new Vector3(1, 0.46, -16));
     const high = game.spawnProp('crate', new Vector3(1, 5.96, -20));
-    const car = game.spawnProp('car', new Vector3(-6, 0.66, -14));
+    const car = game.spawnProp('car', new Vector3(-6, 0.93, -14));
     run(0.4);
     for (const e of [low, high, car]) {
       aimAt(game, e.position);
@@ -248,7 +236,7 @@ describe('impacts', () => {
 describe('feel', () => {
   it('freezes the world briefly and shakes the camera when a throw hits an enemy', async () => {
     const { game, run } = await createGame();
-    const enemy = game.director.spawn('grunt', new Vector3(0, 0, -16));
+    const enemy = game.director.spawn('agent', new Vector3(0, 0, -16));
     const crate = game.spawnProp('crate', new Vector3(0, 1, -26));
     run(0.1);
     let hit = false;
@@ -273,10 +261,10 @@ describe('dodge', () => {
     run(0.2);
     device.held.add('dodge');
     run(2 / 60);
-    game.player.damage(30);
+    game.player.hurt(30);
     expect(game.player.health).toBe(game.player.maxHealth);
     run(0.4);
-    game.player.damage(30);
+    game.player.hurt(30);
     expect(game.player.health).toBe(game.player.maxHealth - 30);
   });
 });
@@ -285,7 +273,7 @@ describe('enemies', () => {
   it('chase around obstacles and shoot', async () => {
     const { game, run } = await createGame();
     game.player.teleport(new Vector3(-22, 0.95, 8));
-    const enemy = game.director.spawn('grunt', new Vector3(-22, 0, -15)); // Building in between.
+    const enemy = game.director.spawn('agent', new Vector3(-22, 0, -15)); // Building in between.
     let shots = 0;
     run(12, () => (shots = Math.max(shots, game.projectiles.count)));
     expect(Vector3.Distance(enemy.position, game.player.position)).toBeLessThan(12);
@@ -295,7 +283,7 @@ describe('enemies', () => {
 
   it('tumble when held and thrown, then stand back up', async () => {
     const { game, device, run } = await createGame();
-    const enemy = game.director.spawn('grunt', new Vector3(1, 0, -3));
+    const enemy = game.director.spawn('agent', new Vector3(1, 0, -3));
     run(0.1);
     aimAt(game, enemy.position);
     run(1 / 60);
@@ -312,12 +300,12 @@ describe('enemies', () => {
     expect(up(enemy)).toBeGreaterThan(0.99);
   });
 
-  it('die when thrown at a wall, then respawn', async () => {
+  it('die when thrown at a wall', async () => {
     const { game, device, run } = await createGame();
     const deaths: string[] = [];
     game.events.on('death', (e) => deaths.push(e.kind));
     game.player.teleport(new Vector3(-20, 0.95, -25));
-    const enemy = game.director.spawn('grunt', new Vector3(-20, 0, -20));
+    const enemy = game.director.spawn('agent', new Vector3(-20, 0, -20));
     run(0.1);
     aimAt(game, enemy.position);
     run(1 / 60);
@@ -328,23 +316,21 @@ describe('enemies', () => {
     run(1);
     expect(deaths).toEqual(['enemy']);
     expect(enemy.grabbable).toBe(false);
-    run(2);
-    expect(game.director.list.size).toBe(0);
     run(3);
-    expect(game.director.list.size).toBe(1);
+    expect(game.director.list.size).toBe(0);
   });
 });
 
 describe('room', () => {
   it('resets when the player dies', async () => {
-    const { game, run } = await createGame(true);
+    const { game, run } = await createGame({ populate: true });
     const bodies = game.entities.all.size;
-    expect(bodies).toBe(PLAZA.props.length + PLAZA.enemies.length);
+    expect(bodies).toBe(ROOM.props.length);
     run(1);
     game.spawnStress(5, 10);
     const deaths: string[] = [];
     game.events.on('death', (e) => deaths.push(e.kind));
-    game.player.damage(1000);
+    game.player.hurt(1000);
     run(1 / 60);
     expect(deaths).toContain('player');
     expect(game.resets).toBe(1);
@@ -353,7 +339,7 @@ describe('room', () => {
   });
 
   it('starts at rest: nothing moves or breaks on its own', async () => {
-    const { game, run } = await createGame(true);
+    const { game, run } = await createGame({ populate: true });
     const props = [...game.entities.all].filter((e) => e.kind === 'prop');
     const start = props.map((p) => p.position.clone());
     for (const e of game.director.list) game.entities.remove(e);
@@ -366,7 +352,7 @@ describe('room', () => {
   });
 
   it('survives the stress load with every body inside the plaza', async () => {
-    const { game, device, run } = await createGame(true);
+    const { game, device, run } = await createGame({ populate: true });
     game.spawnStress(20, 150);
     device.move.y = 1;
     device.look.x = 0.02;
@@ -375,7 +361,7 @@ describe('room', () => {
     for (const e of game.entities.all) {
       const p = e.position;
       expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
-      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(PLAZA.halfSize + 0.5);
+      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(HALF_SIZE + 0.5);
       expect(p.y).toBeGreaterThan(-0.5);
     }
     expect(worst).toBeLessThan(30);

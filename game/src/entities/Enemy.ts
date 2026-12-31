@@ -1,71 +1,100 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PhysicsShapeCapsule } from '@babylonjs/core/Physics/v2/physicsShape';
-import { ENEMIES, lookup, type EnemyDef } from '../data';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Pose } from '../anim/Rig';
+import { gait } from '../anim/gait';
+import type { Blasts } from '../combat/Blasts';
+import type { Telegraphs } from '../combat/Telegraphs';
+import type { EnemyDef } from '../data';
 import { clamp, wrapAngle } from '../core/math';
 import { Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
 import type { FlowField } from '../world/FlowField';
+import type { BodyView } from './BodyView';
+import { CharacterView } from './CharacterView';
 import { Entity } from './Entity';
-import { EntityView, type ViewFactory } from './EntityView';
+import type { ViewFactory } from './EntityView';
 import type { Player } from './Player';
 import type { Projectiles } from './Projectiles';
+import { Ragdoll } from './Ragdoll';
+import type { Shield } from './Shield';
 
 /** What an enemy needs to know about the rest of the game. */
 export interface EnemyContext {
   player: Player;
   flow: FlowField;
   projectiles: Projectiles;
+  blasts: Blasts;
+  telegraphs: Telegraphs;
   /** Limits how many enemies fire at once, so a crowd is survivable. */
   requestShot(): boolean;
+  /** Give `enemy` something to hide behind. */
+  arm(enemy: Enemy, type: string): Shield;
+  /** Ask for reinforcements; false if there are plenty already. */
+  call(count: number, below: number): boolean;
+  thud(point: Vector3, strength: number): void;
 }
 
-type State = 'stand' | 'tumble' | 'rise' | 'dead';
+/** `drop` is the fall from the rooftops that reinforcements arrive by. */
+export type EnemyState = 'drop' | 'stand' | 'tumble' | 'rise' | 'dead';
 
 const ALERT = new Color3(1, 0.95, 0.4);
 const DEAD = new Color3(0.2, 0.2, 0.22);
+const NO_TINT = new Color3(1, 1, 1);
 const SIGHT_INTERVAL = 0.2;
-const RISE_TIMEOUT = 1.5;
+const DROP_SPEED = 9;
+const DROP_LIMIT = 4;
+const STAND_UP_SPEED = 2.1;
+const STUCK_TIME = 0.5;
+const HOP_SPEED = 5;
+/** Seconds for a body to go from posed to limp. */
+const LIMP_TIME = 0.12;
 
-export class Enemy extends Entity {
+export interface EnemyParts {
+  physics: PhysicsWorld;
+  views: ViewFactory;
+  type: string;
+  def: EnemyDef;
+  /** Where its feet go. */
+  floor: Vector3;
+}
+
+/** Balance, falling over and getting up again: what every enemy shares. Subclasses decide how to fight. */
+export abstract class Enemy extends Entity {
   readonly def: EnemyDef;
-  state: State = 'stand';
+  state: EnemyState = 'stand';
+  shield: Shield | null = null;
 
+  protected readonly look: CharacterView | null;
+  protected windup = 0;
+  protected seesPlayer = false;
+  protected readonly wish = new Vector3();
+  protected readonly v = new Vector3();
+  protected faceYaw = 0;
+  private readonly scene: Scene;
   private timer = 0;
   private sightTimer = Math.random() * SIGHT_INTERVAL;
-  private seesPlayer = false;
-  private cooldown: number;
-  private windup = 0;
-  private strafe = Math.random() < 0.5 ? -1 : 1;
-  private strafeTimer = 0;
-  private readonly wish = new Vector3();
-  private readonly v = new Vector3();
+  private ragdoll: Ragdoll | null = null;
+  private stuck = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  private animTime = 0;
+  private limp = 0;
+  private limpFrom: Pose | null = null;
+  private limpPose: Pose | null = null;
 
-  constructor(
-    physics: PhysicsWorld,
-    views: ViewFactory,
-    type: string,
-    /** Where its feet go. */
-    floor: Vector3,
-  ) {
-    const def = lookup(ENEMIES, type, 'enemy');
+  constructor({ physics, views, type, def, floor }: EnemyParts) {
     const { radius, height } = def;
-    const archetype = views.archetype(
-      type,
-      [
-        { kind: 'capsule', radius, height },
-        { kind: 'box', size: [0.5, 0.16, 0.24], offset: [0, 0.5, 0.28], shade: 0.25 },
-      ],
-      def.color,
-    );
-    const view = new EntityView(views, archetype, type, floor.add(new Vector3(0, height / 2 + 0.02, 0)));
-    const end = height / 2 - radius;
-    const shape = new PhysicsShapeCapsule(new Vector3(0, -end, 0), new Vector3(0, end, 0), radius, views.scene);
-    shape.material = { friction: def.friction, restitution: def.restitution };
+    const at = floor.add(new Vector3(0, height / 2 + 0.02, 0));
+    const isPerson = def.model !== 'drone';
+    const view: BodyView = isPerson
+      ? views.character(def.model, def.scale, height / 2, at)
+      : views.prop(type, { model: def.model, scale: def.scale }, at);
     super(physics, {
       kind: 'enemy',
       type,
       view,
-      shape,
+      shape: standingShape(def, views.scene),
       weight: def.weight,
       health: def.health,
       half: new Vector3(radius, height / 2, radius),
@@ -73,9 +102,16 @@ export class Enemy extends Entity {
       layer: Layer.Enemy,
       angularDamping: 2,
     });
+    this.scene = views.scene;
     this.def = def;
-    this.cooldown = def.shotCooldown * (0.5 + Math.random());
+    this.look = view instanceof CharacterView ? view : null;
+    this.look?.animator.play('idle', { fade: 0 });
+    this.look?.animator.overlay(null);
     this.setRotationLocked(true);
+  }
+
+  override get clings(): boolean {
+    return (this.def.clings ?? false) && this.alive && this.state === 'stand';
   }
 
   /** Dead bodies finish tumbling, then the game removes them. */
@@ -83,11 +119,36 @@ export class Enemy extends Entity {
     return this.state === 'dead' && this.timer <= 0;
   }
 
+  /** On its feet and able to hurt the player. */
+  get active(): boolean {
+    return this.state === 'stand' && !this.held;
+  }
+
+  protected abstract fight(dt: number, ctx: EnemyContext): void;
+
+  /** Attacks and guards end here, whenever balance is lost. */
+  protected onDown(): void {
+    this.windup = 0;
+    this.shield?.detach();
+  }
+
+  onShieldHit(impulse: number, from: Vector3): void {
+    if (this.state !== 'stand') return;
+    const away = this.position.subtract(from);
+    away.y = 0;
+    this.body.setLinearVelocity(this.velocity().add(away.normalize().scaleInPlace(Math.min(7, impulse / this.mass))));
+    this.look?.animator.overlay('blockHit', { restart: true });
+  }
+
+  onShieldLost(): void {
+    this.shield = null;
+  }
+
   override onGrabbed(): void {
     super.onGrabbed();
     this.tumble();
     const a = Math.random() * Math.PI * 2;
-    this.body.setAngularVelocity(new Vector3(Math.cos(a) * 5, 1, Math.sin(a) * 5));
+    this.body.setAngularVelocity(new Vector3(Math.cos(a) * 4, 1, Math.sin(a) * 4));
   }
 
   override onReleased(): void {
@@ -95,23 +156,41 @@ export class Enemy extends Entity {
     if (this.state !== 'dead') this.tumble();
   }
 
-  /** Let go of balance and become an ordinary physics body. */
+  override launch(velocity: Vector3, curve: Vector3, curveTime: number): void {
+    super.launch(velocity, curve, curveTime);
+    this.ragdoll?.setVelocity(velocity);
+  }
+
+  /** Fall in from above. */
+  drop(): void {
+    this.state = 'drop';
+    this.timer = DROP_LIMIT;
+  }
+
+  /** Let go of balance and become a limp physics body. */
   tumble(): void {
     if (this.state === 'dead') return;
-    if (this.state !== 'tumble') this.setRotationLocked(false);
+    if (this.state !== 'tumble') this.goLimp();
     this.state = 'tumble';
     this.timer = this.def.recoverDelay;
-    this.windup = 0;
+  }
+
+  /** Pull hands towards a point: something is being held on to. */
+  reach(point: Vector3): void {
+    this.ragdoll?.reach(point);
   }
 
   die(): void {
     if (this.state === 'dead') return;
-    this.tumble();
+    if (this.state !== 'tumble') this.goLimp();
     this.state = 'dead';
     this.timer = this.def.corpseTime;
     // Without a weight it can no longer be grabbed. The body keeps the mass it already has.
     this.weight = undefined;
     this.body.setGravityFactor(1);
+    // Corpses do not get underfoot, but one in flight still hits what it was thrown at.
+    this.layer = Layer.Limb;
+    if (!this.thrown) this.setLayer(this.layer);
   }
 
   think(dt: number, ctx: EnemyContext): void {
@@ -120,127 +199,243 @@ export class Enemy extends Entity {
       return;
     }
     if (this.held) return;
-    if (this.state === 'tumble') this.waitToSettle(dt);
-    else if (this.state === 'rise') this.rise(dt);
-    else this.fight(dt, ctx);
+    switch (this.state) {
+      case 'drop':
+        this.fall(dt, ctx);
+        break;
+      case 'tumble':
+        this.waitToSettle(dt);
+        break;
+      case 'rise':
+        this.timer -= dt;
+        this.steer(dt, this.yaw());
+        if (this.timer <= 0) this.state = 'stand';
+        break;
+      default:
+        this.watch(dt, ctx.player);
+        this.fight(dt, ctx);
+        this.animate();
+    }
+  }
+
+  override update(dt: number): void {
+    super.update(dt);
+    this.animTime += dt;
+  }
+
+  override updateView(dt: number): void {
+    super.updateView(dt);
+    const { look, ragdoll } = this;
+    const t = this.animTime;
+    this.animTime = 0;
+    if (!look || t === 0) return;
+    const { pose } = look.animator;
+    if (ragdoll && this.limpFrom && this.limpPose) {
+      this.limp = Math.min(1, this.limp + t / LIMP_TIME);
+      ragdoll.writePose(this.limpPose);
+      pose.rotation.set(this.limpFrom.rotation);
+      pose.hips.set(this.limpFrom.hips);
+      look.rig.blend(pose, this.limpPose, this.limp);
+    } else {
+      look.animator.update(t);
+    }
+    look.applyPose(pose);
+  }
+
+  override dispose(): void {
+    if (this.disposed) return;
+    this.shield?.detach();
+    this.dropRagdoll();
+    super.dispose();
   }
 
   protected override tint(): Color3 {
     if (this.state === 'dead') return DEAD;
-    return this.windup > 0 ? ALERT : super.tint();
+    return this.windup > 0 ? ALERT : NO_TINT;
   }
 
   protected override tintAmount(): number {
-    if (this.state === 'dead') return 0.85;
-    return this.windup > 0 ? 0.9 : super.tintAmount();
+    if (this.state === 'dead') return 0.2;
+    return Math.max(super.tintAmount(), this.windup > 0 ? 0.35 : 0);
   }
 
-  private waitToSettle(dt: number): void {
-    const settled = this.velocity(this.v).lengthSquared() < 1;
-    this.timer = settled ? this.timer - dt : this.def.recoverDelay;
-    if (this.timer <= 0) {
-      this.state = 'rise';
-      this.timer = RISE_TIMEOUT;
-    }
+  /** Legs that match the ground speed. Subclasses add arms. */
+  protected animate(): void {
+    if (this.look) gait(this.look.animator, this.v.x, this.v.z, this.yaw(), this.def.scale);
   }
 
-  /** Swing the capsule back upright with physics, then lock its balance again. */
-  private rise(dt: number): void {
-    this.timer -= dt;
-    const up = Vector3.Up().applyRotationQuaternionInPlace(this.view.mesh.rotationQuaternion ?? Quaternion.Identity());
-    if (up.y > 0.98 || this.timer <= 0) {
-      const p = this.position.clone();
-      if (up.y <= 0.98) {
-        const floor = this.physics.raycast(p, p.add(new Vector3(0, -3, 0)), Layer.World);
-        if (floor) p.y = floor.point.y + this.def.height / 2 + 0.02;
-      }
-      this.teleport(p, Quaternion.RotationYawPitchRoll(this.yaw(), 0, 0));
-      this.setRotationLocked(true);
-      this.body.setAngularVelocity(Vector3.Zero());
-      this.state = 'stand';
-      return;
-    }
-    const axis = Vector3.Cross(up, Vector3.UpReadOnly);
-    if (axis.lengthSquared() < 1e-4) axis.set(1, 0, 0); // Exactly upside down.
-    this.body.setAngularVelocity(axis.normalize().scaleInPlace(7));
-  }
-
-  private fight(dt: number, ctx: EnemyContext): void {
-    const def = this.def;
-    const target = ctx.player.position;
-    const dx = target.x - this.position.x;
-    const dz = target.z - this.position.z;
-    const range = Math.hypot(dx, dz);
-
-    this.sightTimer -= dt;
-    if (this.sightTimer <= 0) {
-      this.sightTimer = SIGHT_INTERVAL;
-      this.seesPlayer = !this.physics.raycast(this.eye(), target, Layer.World);
-    }
-
-    this.wish.setAll(0);
-    if (this.windup > 0) {
-      // Plant the feet to shoot: the pause is the player's cue to dodge.
-    } else if (this.seesPlayer && range < def.preferredRange) {
-      this.strafeTimer -= dt;
-      if (this.strafeTimer <= 0) {
-        this.strafeTimer = 1 + Math.random() * 2;
-        this.strafe = -this.strafe;
-      }
-      const side = (0.5 * this.strafe) / (range || 1);
-      this.wish.set(dz * side, 0, -dx * side);
-    } else {
-      ctx.flow.direction(this.position, this.wish);
-    }
-    this.steer(dt, Math.atan2(dx, dz), range);
-    this.shoot(dt, ctx, range);
-  }
-
-  private steer(dt: number, faceYaw: number, range: number): void {
+  /** Accelerate towards `wish` and turn to face `yaw`, no faster than this kind of enemy can. */
+  protected steer(dt: number, yaw: number, speed = this.def.moveSpeed): void {
     const def = this.def;
     const v = this.velocity(this.v);
     // In the air there is nothing to push against.
     const grip = Math.abs(v.y) > 3 ? 0.1 : 1;
     const step = def.acceleration * grip * dt;
-    const ax = this.wish.x * def.moveSpeed - v.x;
-    const az = this.wish.z * def.moveSpeed - v.z;
+    const ax = this.wish.x * speed - v.x;
+    const az = this.wish.z * speed - v.z;
     const gap = Math.hypot(ax, az);
     const k = gap > step ? step / gap : 1;
     v.x += ax * k;
     v.z += az * k;
     this.body.setLinearVelocity(v);
+    this.turn(yaw);
+  }
 
+  protected turn(yaw: number): void {
+    const rate = this.def.turnSpeed;
+    this.body.setAngularVelocity(new Vector3(0, clamp(wrapAngle(yaw - this.yaw()) * 10, -rate, rate), 0));
+  }
+
+  /** Walk the shortest route to the player, looking where it goes until the player is in sight. */
+  protected approach(dt: number, ctx: EnemyContext, speed?: number): void {
+    this.wish.setAll(0);
+    ctx.flow.direction(this.position, this.wish);
     const moving = this.wish.lengthSquared() > 0.01;
-    const yaw = this.seesPlayer || !moving || range < 2 ? faceYaw : Math.atan2(this.wish.x, this.wish.z);
-    this.body.setAngularVelocity(new Vector3(0, clamp(wrapAngle(yaw - this.yaw()) * 10, -9, 9), 0));
+    this.steer(dt, this.seesPlayer || !moving ? this.faceYaw : Math.atan2(this.wish.x, this.wish.z), speed);
+    this.hopIfStuck(dt, moving);
   }
 
-  private shoot(dt: number, ctx: EnemyContext, range: number): void {
-    const def = this.def;
-    if (this.windup > 0) {
-      this.windup -= dt;
-      if (this.windup > 0) return;
-      this.cooldown = def.shotCooldown * (0.75 + Math.random() * 0.5);
-      const from = this.eye();
-      const aim = ctx.player.position.subtract(from);
-      const spread = () => (Math.random() - 0.5) * 2 * def.shotSpread * aim.length();
-      aim.addInPlaceFromFloats(spread(), spread(), spread());
-      aim.normalize();
-      ctx.projectiles.fire(from.addInPlace(aim.scale(def.radius + 0.1)), aim.scale(def.shotSpeed), def.shotDamage);
-      return;
-    }
-    this.cooldown -= dt;
-    if (this.cooldown <= 0 && this.seesPlayer && range < def.shootRange && ctx.requestShot()) {
-      this.windup = def.shotWindup;
-    }
+  /** Kerbs, ramp edges and fallen crates are too high to walk over: jump. */
+  private hopIfStuck(dt: number, moving: boolean): void {
+    const p = this.position;
+    const crawl = Math.hypot(p.x - this.lastX, p.z - this.lastZ) < 0.6 * dt;
+    this.lastX = p.x;
+    this.lastZ = p.z;
+    this.stuck = moving && crawl ? this.stuck + dt : 0;
+    if (this.stuck < STUCK_TIME) return;
+    this.stuck = 0;
+    this.v.y = HOP_SPEED;
+    this.body.setLinearVelocity(this.v);
   }
 
-  private eye(): Vector3 {
-    return this.position.add(new Vector3(0, 0.45, 0));
+  protected rangeTo(player: Player): number {
+    return Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
   }
 
-  private yaw(): number {
+  protected eye(): Vector3 {
+    return this.position.add(new Vector3(0, this.def.height * 0.25, 0));
+  }
+
+  protected yaw(): number {
     const q = this.view.mesh.rotationQuaternion ?? Quaternion.Identity();
     return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
   }
+
+  /** How far the player is off to the side of where this enemy faces, in radians. */
+  protected bearing(): number {
+    return Math.abs(wrapAngle(this.faceYaw - this.yaw()));
+  }
+
+  protected fire(ctx: EnemyContext): void {
+    const { shotSpread = 0, shotSpeed = 18, shotDamage = 5, radius } = this.def;
+    const from = this.eye();
+    const aim = ctx.player.position.subtract(from);
+    const spread = () => (Math.random() - 0.5) * 2 * shotSpread * aim.length();
+    aim.addInPlaceFromFloats(spread(), spread(), spread()).normalize();
+    from.addInPlace(aim.scale(radius + 0.15));
+    ctx.projectiles.fire(from, aim.scaleInPlace(shotSpeed), shotDamage, this);
+  }
+
+  protected onStand(): void {}
+
+  private watch(dt: number, player: Player): void {
+    const target = player.position;
+    this.faceYaw = Math.atan2(target.x - this.position.x, target.z - this.position.z);
+    this.sightTimer -= dt;
+    if (this.sightTimer <= 0) {
+      this.sightTimer = SIGHT_INTERVAL;
+      this.seesPlayer = !this.physics.raycast(this.eye(), target, Layer.World);
+    }
+  }
+
+  private fall(dt: number, ctx: EnemyContext): void {
+    this.timer -= dt;
+    const v = this.velocity(this.v);
+    this.look?.animator.play('air');
+    const feet = this.position.add(new Vector3(0, -this.def.height / 2 - 0.15, 0));
+    const landed = v.y > -1 && this.timer < DROP_LIMIT - 0.3;
+    if (landed || this.timer <= 0) {
+      this.state = 'stand';
+      this.onStand();
+      if (this.def.weight > 150) ctx.thud(feet, 0.3);
+      return;
+    }
+    v.set(v.x * 0.9, Math.max(v.y, -DROP_SPEED), v.z * 0.9);
+    this.body.setLinearVelocity(v);
+  }
+
+  private goLimp(): void {
+    this.onDown();
+    const { look } = this;
+    this.setRotationLocked(false);
+    if (!look) return;
+    this.replaceShape(torsoShape(this.def, this.scene));
+    this.setRotationLocked(false);
+    this.ragdoll = new Ragdoll(this.scene, this.physics, look.rig, this, this.def.scale, this.def.height / 2);
+    look.animator.overlay(null);
+    this.limp = 0;
+    this.limpFrom ??= look.rig.createPose();
+    this.limpPose ??= look.rig.createPose();
+    this.limpFrom.rotation.set(look.animator.pose.rotation);
+    this.limpFrom.hips.set(look.animator.pose.hips);
+  }
+
+  private dropRagdoll(): void {
+    this.ragdoll?.dispose();
+    this.ragdoll = null;
+  }
+
+  private waitToSettle(dt: number): void {
+    const settled = this.velocity(this.v).lengthSquared() < 1;
+    this.timer = settled ? this.timer - dt : this.def.recoverDelay;
+    if (this.timer <= 0) this.getUp();
+  }
+
+  /** Swap the limp body for an upright one in the same place, and let the animation bridge the gap. */
+  private getUp(): void {
+    const { look, def } = this;
+    const node = this.view.mesh;
+    const from = { position: node.position.clone(), rotation: (node.rotationQuaternion ?? Quaternion.Identity()).clone() };
+    // The torso hangs below the node's origin; the spot to stand on is under the torso itself.
+    const p = look
+      ? new Vector3(0, -def.height * 0.3, 0).applyRotationQuaternionInPlace(from.rotation).addInPlace(from.position)
+      : from.position.clone();
+    const mask = Layer.World | Layer.Prop;
+    const floor = this.physics.raycast(p.add(new Vector3(0, 0.4, 0)), p.add(new Vector3(0, -3, 0)), mask, this.body);
+    p.y = (floor ? floor.point.y : p.y - def.height * 0.2) + def.height / 2 + 0.02;
+    const to = { position: p, rotation: Quaternion.RotationYawPitchRoll(this.yaw(), 0, 0) };
+
+    this.dropRagdoll();
+    if (look) {
+      this.replaceShape(standingShape(def, this.scene));
+      look.rig.rebase(look.animator.pose, from, to, def.scale, def.height / 2);
+      look.animator.play('standUp', { loop: false, restart: true, fade: 0.25, speed: STAND_UP_SPEED });
+    }
+    this.teleport(to.position, to.rotation);
+    this.setRotationLocked(true);
+    this.body.setLinearVelocity(Vector3.Zero());
+    this.body.setAngularVelocity(Vector3.Zero());
+    this.wish.setAll(0);
+    this.state = 'rise';
+    this.timer = look ? look.rig.pack.clip('standUp').duration / STAND_UP_SPEED : 0.2;
+    this.onStand();
+  }
+}
+
+function standingShape(def: EnemyDef, scene: Scene): PhysicsShapeCapsule {
+  const end = Math.max(0.01, def.height / 2 - def.radius);
+  return capsule(-end, end, def.radius, def, scene);
+}
+
+/** Hips to shoulders, measured from the middle of the standing body. */
+function torsoShape(def: EnemyDef, scene: Scene): PhysicsShapeCapsule {
+  const s = def.scale;
+  const feet = def.height / 2;
+  return capsule(0.42 * s - feet, 0.82 * s - feet, 0.24 * s, def, scene);
+}
+
+function capsule(from: number, to: number, radius: number, def: EnemyDef, scene: Scene): PhysicsShapeCapsule {
+  const shape = new PhysicsShapeCapsule(new Vector3(0, from, 0), new Vector3(0, to, 0), radius, scene);
+  shape.material = { friction: def.friction, restitution: def.restitution };
+  return shape;
 }

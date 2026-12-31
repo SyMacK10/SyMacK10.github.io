@@ -7,6 +7,12 @@ export const BUTTON_ACTIONS = [
   'jump',
   'dodge',
   'pause',
+  'confirm',
+  'menuLeft',
+  'menuRight',
+  'choose1',
+  'choose2',
+  'choose3',
 ] as const;
 export type ButtonAction = (typeof BUTTON_ACTIONS)[number];
 
@@ -25,6 +31,12 @@ export const KEYBOARD_MOUSE = {
     jump: ['Space'],
     dodge: ['ShiftLeft', 'ShiftRight'],
     pause: ['Escape'],
+    confirm: ['Mouse0', 'Space', 'Enter'],
+    menuLeft: ['KeyA', 'ArrowLeft'],
+    menuRight: ['KeyD', 'ArrowRight'],
+    choose1: ['Digit1'],
+    choose2: ['Digit2'],
+    choose3: ['Digit3'],
   } satisfies Record<ButtonAction, string[]> as Record<ButtonAction, string[]>,
   move: { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD' },
   /** Radians per pixel of mouse travel. */
@@ -41,6 +53,12 @@ export const GAMEPAD = {
     jump: [0], // A
     dodge: [1], // B
     pause: [9], // Menu
+    confirm: [0], // A
+    menuLeft: [14], // D-pad
+    menuRight: [15],
+    choose1: [],
+    choose2: [],
+    choose3: [],
   } satisfies Record<ButtonAction, number[]> as Record<ButtonAction, number[]>,
   moveAxes: [0, 1],
   lookAxes: [2, 3],
@@ -58,4 +76,9 @@ export const GAMEPAD = {
 export const PROMPTS: Record<DeviceId, string> = {
   keyboardMouse: 'WASD move · Hold LMB grab, release to launch · Space jump · Shift dodge · Esc pause',
   gamepad: 'LS move · RS aim · Hold RT grab, release to launch · A jump · B dodge · Menu pause',
+};
+
+export const MENU_PROMPTS: Record<DeviceId, { pick: string; again: string }> = {
+  keyboardMouse: { pick: 'Move the mouse or press A / D, then click. Or press 1, 2 or 3', again: 'Click to run again' },
+  gamepad: { pick: 'Left stick to choose, A to take it', again: 'Press A to run again' },
 };

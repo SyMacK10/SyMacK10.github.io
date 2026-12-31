@@ -1,105 +1,68 @@
 import '@babylonjs/core/Meshes/instancedMesh';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Material } from '@babylonjs/core/Materials/material';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCapsule } from '@babylonjs/core/Meshes/Builders/capsuleBuilder';
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
-import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
-import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Matrix, type Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp } from '../core/math';
+import type { Pack } from '../assets/Pack';
+import { inflate, type Materials } from '../render/Materials';
+import type { BodyView, OutlineState } from './BodyView';
+import { CharacterView } from './CharacterView';
 
-export type VisualPart =
-  | { kind: 'box'; size: number[]; offset: number[]; shade?: number }
-  | { kind: 'capsule'; radius: number; height: number; shade?: number };
-
-const OUTLINE_WIDTH = 0.045;
-
-function buildPart(scene: Scene, part: VisualPart, grow: number): Mesh {
-  let mesh: Mesh;
-  if (part.kind === 'box') {
-    const [w, h, d] = part.size;
-    mesh = CreateBox('part', { width: w + grow * 2, height: h + grow * 2, depth: d + grow * 2 }, scene);
-    mesh.position.set(part.offset[0], part.offset[1], part.offset[2]);
-  } else {
-    mesh = CreateCapsule(
-      'part',
-      { radius: part.radius + grow, height: part.height + grow * 2, tessellation: 16, capSubdivisions: 5 },
-      scene,
-    );
-  }
-  // Shade is looked up in a grey ramp: the per-instance colour replaces vertex colours.
-  const shade = clamp(part.shade ?? 1, 0.01, 0.99);
-  const uvs = new Float32Array(mesh.getTotalVertices() * 2);
-  for (let i = 0; i < uvs.length; i += 2) uvs.set([shade, 0.5], i);
-  mesh.setVerticesData(VertexBuffer.UVKind, uvs);
-  return mesh;
+export interface ModelDef {
+  model: string;
+  scale?: number;
+  tint?: number[];
 }
 
-function createShadeRamp(scene: Scene): RawTexture {
-  const size = 64;
-  const data = new Uint8Array(size * 4);
-  for (let i = 0; i < size; i++) {
-    const v = Math.round((i / (size - 1)) * 255);
-    data.set([v, v, v, 255], i * 4);
-  }
-  return RawTexture.CreateRGBATexture(data, size, 1, scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
-}
-
-function build(scene: Scene, name: string, parts: readonly VisualPart[], grow = 0): Mesh {
-  const mesh = Mesh.MergeMeshes(
-    parts.map((p) => buildPart(scene, p, grow)),
-    true,
-    true,
-  );
-  if (!mesh) throw new Error(`No geometry for ${name}`);
-  mesh.name = name;
+function buildMesh(scene: Scene, name: string, data: VertexData, positions = data.positions): Mesh {
+  const mesh = new Mesh(name, scene);
+  const copy = new VertexData();
+  copy.positions = positions;
+  copy.normals = data.normals;
+  copy.uvs = data.uvs;
+  copy.indices = data.indices;
+  copy.applyToMesh(mesh);
   mesh.isPickable = false;
   return mesh;
 }
 
-/** Shared geometry for one kind of body. Every body of the kind is an instance of `source`. */
+/** Shared geometry for one kind of prop. Every prop of the kind is an instance of `source`. */
 export class Archetype {
   readonly source: Mesh;
+  readonly color: Color3;
   private readonly hull: Mesh;
   private readonly ghost: Mesh;
   private readonly ghostMaterial: StandardMaterial;
 
   constructor(
     scene: Scene,
+    private readonly materials: Materials,
     name: string,
-    parts: readonly VisualPart[],
-    readonly color: Color3,
-    shadeRamp: BaseTexture,
+    base: VertexData,
+    def: ModelDef,
   ) {
-    const material = new StandardMaterial(`${name}-mat`, scene);
-    material.specularColor = Color3.Black();
-    material.diffuseTexture = shadeRamp;
-    this.source = build(scene, `${name}-source`, parts);
-    this.source.material = material;
+    const [r, g, b] = def.tint ?? [1, 1, 1];
+    this.color = new Color3(r, g, b);
+    const data = base.clone();
+    if (def.scale) data.transform(Matrix.Scaling(def.scale, def.scale, def.scale));
+    this.source = buildMesh(scene, `${name}-source`, data);
+    this.source.material = materials.palette(`${name}-mat`);
     this.source.registerInstancedBuffer('color', 4);
     this.source.instancedBuffers.color = new Color4(1, 1, 1, 1);
     this.source.isVisible = false;
 
-    this.ghostMaterial = new StandardMaterial(`${name}-ghost`, scene);
-    this.ghostMaterial.specularColor = Color3.Black();
-    this.ghostMaterial.diffuseColor = color;
-    this.ghostMaterial.diffuseTexture = shadeRamp;
-    this.ghostMaterial.transparencyMode = Material.MATERIAL_ALPHABLEND;
-    // Write depth so overlapping parts of one body do not show through each other.
-    this.ghostMaterial.needDepthPrePass = true;
-    this.ghost = build(scene, `${name}-ghost`, parts);
+    this.ghostMaterial = materials.ghost(`${name}-ghost`);
+    this.ghostMaterial.diffuseColor = this.color;
+    this.ghost = buildMesh(scene, `${name}-ghost`, data);
     this.ghost.material = this.ghostMaterial;
     this.ghost.setEnabled(false);
 
-    this.hull = build(scene, `${name}-hull`, parts, OUTLINE_WIDTH);
+    this.hull = buildMesh(scene, `${name}-hull`, data, inflate(data));
     this.hull.setEnabled(false);
   }
 
@@ -110,10 +73,10 @@ export class Archetype {
     return instance;
   }
 
-  showHull(node: TransformNode | null, material: Material | null): void {
+  showHull(node: TransformNode | null, state: OutlineState): void {
     this.hull.parent = node;
-    if (material) this.hull.material = material;
-    this.hull.setEnabled(node !== null);
+    if (state !== 'none') this.hull.material = this.materials.outline(state);
+    this.hull.setEnabled(node !== null && state !== 'none');
   }
 
   showGhost(node: TransformNode | null, alpha: number): void {
@@ -121,59 +84,54 @@ export class Archetype {
     this.ghostMaterial.alpha = alpha;
     this.ghost.setEnabled(node !== null);
   }
-
 }
 
 /** Creates bodies' visuals and tells the renderer which meshes cast shadows. */
 export class ViewFactory {
   onCaster: ((mesh: AbstractMesh) => void) | undefined;
   private readonly archetypes = new Map<string, Archetype>();
-  private outlineMaterials: { ready: StandardMaterial; heavy: StandardMaterial } | undefined;
+  private readonly idle = new Map<string, CharacterView[]>();
 
-  private readonly shadeRamp: RawTexture;
+  constructor(
+    readonly scene: Scene,
+    readonly pack: Pack,
+    readonly materials: Materials,
+  ) {}
 
-  constructor(readonly scene: Scene) {
-    this.shadeRamp = createShadeRamp(scene);
-  }
-
-  archetype(name: string, parts: readonly VisualPart[], color: number[]): Archetype {
-    let found = this.archetypes.get(name);
-    if (!found) {
-      found = new Archetype(this.scene, name, parts, new Color3(color[0], color[1], color[2]), this.shadeRamp);
-      this.archetypes.set(name, found);
+  prop(name: string, def: ModelDef, position: Vector3): EntityView {
+    let archetype = this.archetypes.get(name);
+    if (!archetype) {
+      archetype = new Archetype(this.scene, this.materials, name, this.pack.vertexData(def.model), def);
+      this.archetypes.set(name, archetype);
     }
-    return found;
+    return new EntityView(this, archetype, name, position);
   }
 
-  outlineMaterial(canLift: boolean): Material {
-    this.outlineMaterials ??= {
-      ready: this.createOutline('outline', new Color3(1, 0.85, 0.2), 1),
-      heavy: this.createOutline('outline-heavy', new Color3(0.55, 0.55, 0.6), 0.55),
-    };
-    return canLift ? this.outlineMaterials.ready : this.outlineMaterials.heavy;
-  }
-
-  private createOutline(name: string, color: Color3, alpha: number): StandardMaterial {
-    const m = new StandardMaterial(name, this.scene);
-    m.disableLighting = true;
-    m.emissiveColor = color;
-    m.alpha = alpha;
-    // Inverted hull: draw only the far side of the enlarged shape, leaving a rim.
-    m.sideOrientation = Material.ClockWiseSideOrientation;
-    m.backFaceCulling = true;
-    return m;
+  /** Characters are costly to build, so finished ones are kept for the next of their kind. */
+  character(model: string, scale: number, feet: number, position: Vector3): CharacterView {
+    const spare = this.idle.get(model)?.pop();
+    const view =
+      spare ??
+      new CharacterView(this.scene, this.pack, this.materials, model, (v) => {
+        const list = this.idle.get(model) ?? [];
+        list.push(v);
+        this.idle.set(model, list);
+      });
+    if (!spare) this.onCaster?.(view.skin);
+    view.place(position, scale, feet);
+    return view;
   }
 }
 
-/** One body's look: tint, outline and see-through state. */
-export class EntityView {
+/** One prop's look: tint, outline and see-through state. */
+export class EntityView implements BodyView {
   readonly mesh: InstancedMesh;
   private readonly base: Color3;
-  private outlined = false;
+  private outline: OutlineState = 'none';
   private ghosted = false;
 
   constructor(
-    private readonly factory: ViewFactory,
+    factory: ViewFactory,
     private readonly archetype: Archetype,
     name: string,
     position: Vector3,
@@ -184,22 +142,18 @@ export class EntityView {
     factory.onCaster?.(this.mesh);
   }
 
-  /** Blend from the base colour towards `tint`. */
   setTint(tint: Color3, amount: number): void {
     const c = this.mesh.instancedBuffers.color as Color4;
-    c.r = this.base.r + (tint.r - this.base.r) * amount;
-    c.g = this.base.g + (tint.g - this.base.g) * amount;
-    c.b = this.base.b + (tint.b - this.base.b) * amount;
+    // Above white, so a flash shows on bright bodies as well.
+    c.r = this.base.r + (tint.r * 2 - this.base.r) * amount;
+    c.g = this.base.g + (tint.g * 2 - this.base.g) * amount;
+    c.b = this.base.b + (tint.b * 2 - this.base.b) * amount;
   }
 
-  setOutline(state: 'none' | 'ready' | 'heavy'): void {
-    if (state === 'none') {
-      if (this.outlined) this.archetype.showHull(null, null);
-      this.outlined = false;
-      return;
-    }
-    this.outlined = true;
-    this.archetype.showHull(this.mesh, this.factory.outlineMaterial(state === 'ready'));
+  setOutline(state: OutlineState): void {
+    if (state === 'none' && this.outline === 'none') return;
+    this.outline = state;
+    this.archetype.showHull(state === 'none' ? null : this.mesh, state);
   }
 
   setAlpha(alpha: number): void {

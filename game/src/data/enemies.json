@@ -1,24 +1,48 @@
 {
-  "grunt": {
-    "weight": 75,
-    "health": 100,
-    "radius": 0.4,
-    "height": 1.8,
-    "friction": 0.5,
-    "restitution": 0.1,
-    "color": [0.85, 0.36, 0.26],
-    "moveSpeed": 4.2,
-    "acceleration": 28,
-    "preferredRange": 9,
-    "shootRange": 26,
-    "shotCooldown": 1.8,
-    "shotWindup": 0.45,
-    "shotSpeed": 18,
-    "shotDamage": 8,
-    "shotSpread": 0.035,
-    "knockdownSpeed": 4,
-    "recoverDelay": 0.9,
-    "respawnDelay": 4,
-    "corpseTime": 1.5
+  "agent": {
+    "brain": "agent", "model": "agent", "scale": 1,
+    "weight": 75, "health": 100, "radius": 0.4, "height": 1.8, "friction": 0.5, "restitution": 0.1,
+    "moveSpeed": 4.2, "acceleration": 28, "turnSpeed": 9, "preferredRange": 9,
+    "shootRange": 26, "shotCooldown": 1.8, "shotWindup": 0.45, "shotSpeed": 18, "shotDamage": 8, "shotSpread": 0.035,
+    "knockdownSpeed": 4, "recoverDelay": 0.7, "corpseTime": 2.5, "heat": 1, "clings": true
+  },
+  "riot": {
+    "brain": "riot", "model": "riot", "scale": 1.08,
+    "weight": 190, "health": 220, "radius": 0.45, "height": 1.95, "friction": 0.5, "restitution": 0.05,
+    "moveSpeed": 3.4, "acceleration": 22, "turnSpeed": 2.4, "preferredRange": 1.9,
+    "shield": "riotShield", "bashRange": 2.4, "bashWindup": 0.55, "bashDamage": 16, "bashKnock": 11, "bashCooldown": 1.5,
+    "knockdownSpeed": 4.5, "recoverDelay": 0.8, "corpseTime": 2.5, "heat": 2
+  },
+  "drone": {
+    "brain": "drone", "model": "drone", "scale": 1,
+    "weight": 22, "health": 30, "radius": 0.45, "height": 0.9, "friction": 0.4, "restitution": 0.3,
+    "moveSpeed": 7.5, "acceleration": 16, "turnSpeed": 7, "preferredRange": 9, "hover": 3.6,
+    "shootRange": 20, "shotCooldown": 2.2, "shotWindup": 0.35, "shotSpeed": 22, "shotDamage": 5, "shotSpread": 0.03,
+    "knockdownSpeed": 5, "recoverDelay": 0.8, "corpseTime": 0.1, "heat": 1,
+    "blast": { "radius": 3, "damage": 70 }
+  },
+  "captain": {
+    "brain": "captain", "model": "captain", "scale": 1.5,
+    "weight": 420, "health": 2000, "radius": 0.68, "height": 2.7, "friction": 0.5, "restitution": 0,
+    "moveSpeed": 3.1, "acceleration": 20, "turnSpeed": 2.2, "preferredRange": 3,
+    "shield": "captainShield",
+    "shootRange": 40, "shotSpeed": 21, "shotDamage": 7, "shotSpread": 0.05,
+    "knockdownSpeed": 1000, "recoverDelay": 1, "corpseTime": 30, "heat": 0,
+    "boss": {
+      "name": "Riot Captain",
+      "staggerTime": 3.6, "guardTime": 9, "maxHit": 230,
+      "chargeSpeed": 17, "chargeWindup": 0.9, "chargeTime": 1.5, "chargeDamage": 26,
+      "slamRadius": 5.5, "slamWindup": 0.95, "slamDamage": 22,
+      "volleyShots": 9, "volleyGap": 0.13, "volleyWindup": 0.6,
+      "rest": 1.1, "callEvery": 15, "callCount": 2, "callBelow": 3
+    }
+  },
+  "warden": {
+    "brain": "warden", "model": "warden_body", "scale": 1,
+    "weight": 9000, "health": 1, "radius": 1.6, "height": 7, "friction": 0.8, "restitution": 0,
+    "moveSpeed": 4.6, "acceleration": 6, "turnSpeed": 1.6, "preferredRange": 5,
+    "stompRadius": 4.6, "stompWindup": 0.9, "stompDamage": 34, "stompCooldown": 2.4,
+    "mortarRadius": 3.2, "mortarWindup": 1.15, "mortarDamage": 26, "mortarCooldown": 3.2,
+    "knockdownSpeed": 1000, "recoverDelay": 1, "corpseTime": 1, "heat": 0
   }
 }

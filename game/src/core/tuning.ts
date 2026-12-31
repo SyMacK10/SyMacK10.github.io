@@ -6,7 +6,7 @@ export const TUNING_DEFS = {
   launchForce: { label: 'Launch force', min: 8, max: 60, step: 1, default: 27 },
   swingBonus: { label: 'Swing bonus', min: 0, max: 1.5, step: 0.05, default: 0.6 },
   aimAssist: { label: 'Aim assist', min: 0, max: 1, step: 0.05, default: 0.5 },
-  cameraDistance: { label: 'Camera distance', min: 1.5, max: 8, step: 0.1, default: 4 },
+  cameraDistance: { label: 'Camera distance', min: 1.5, max: 8, step: 0.1, default: 4.6 },
   stickSensitivity: { label: 'Stick sensitivity', min: 0.3, max: 2.5, step: 0.05, default: 1 },
 } as const;
 

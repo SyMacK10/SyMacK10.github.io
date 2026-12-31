@@ -5,14 +5,14 @@ import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import type { PhysicsShape } from '@babylonjs/core/Physics/v2/physicsShape';
 import type { OrientedBox } from '../core/math';
 import { COLLIDES, Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
-import type { EntityView } from './EntityView';
+import type { BodyView } from './BodyView';
 
 export type EntityKind = 'enemy' | 'prop';
 
 export interface EntityOptions {
   kind: EntityKind;
   type: string;
-  view: EntityView;
+  view: BodyView;
   shape: PhysicsShape;
   /** Parts of a compound `shape`. Havok filters on these, not on the container. */
   childShapes?: readonly PhysicsShape[];
@@ -25,6 +25,8 @@ export interface EntityOptions {
   /** Centre of the bounding box in body space. */
   boxCenter: Vector3;
   layer: number;
+  /** Overrides the default of dynamic with a weight, static without. */
+  motion?: PhysicsMotionType;
 }
 
 const WHITE = new Color3(1, 1, 1);
@@ -36,9 +38,9 @@ const THROWN_TIME = 4;
 export class Entity {
   readonly kind: EntityKind;
   readonly type: string;
-  readonly view: EntityView;
+  readonly view: BodyView;
   readonly body: PhysicsBody;
-  readonly shape: PhysicsShape;
+  shape: PhysicsShape;
   readonly maxHealth: number;
   /** Infinity for fixed props. Survives death, unlike `weight`. */
   readonly mass: number;
@@ -46,10 +48,14 @@ export class Entity {
   health: number;
   held = false;
   disposed = false;
+  /** Multiplies the damage this body deals when it hits something. Reset by the next grab. */
+  power = 1;
+  /** Things that may happen once per throw and already have. */
+  readonly spent = new Set<string>();
   /** Velocity before the latest physics step; contacts are resolved by the time we hear of them. */
   readonly lastVelocity = Vector3.Zero();
 
-  private readonly layer: number;
+  protected layer: number;
   private readonly childShapes: readonly PhysicsShape[];
   private readonly angularDamping: number;
   private readonly boxCenter: Vector3;
@@ -76,18 +82,21 @@ export class Entity {
     this.childShapes = options.childShapes ?? [];
     this.angularDamping = options.angularDamping ?? 0.3;
     this.boxCenter = options.boxCenter;
-    const mesh = this.view.mesh;
+    const { mesh } = this.view;
     mesh.rotationQuaternion ??= Quaternion.Identity();
     this.box = { center: mesh.position.clone(), rotation: mesh.rotationQuaternion, half: options.half };
 
     const dynamic = this.weight !== undefined;
+    // A body starts at its node's world position, which is stale for a node taken from a pool.
+    mesh.computeWorldMatrix(true);
     this.body = new PhysicsBody(
       mesh,
-      dynamic ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.STATIC,
+      options.motion ?? (dynamic ? PhysicsMotionType.DYNAMIC : PhysicsMotionType.STATIC),
       false,
       mesh.getScene(),
     );
     this.body.shape = this.shape;
+    physics.owners.set(this.body, this);
     this.setLayer(options.layer);
     if (dynamic) {
       this.setRotationLocked(false);
@@ -102,6 +111,11 @@ export class Entity {
     return this.view.mesh.position;
   }
 
+  /** Holds on to posts and colleagues when lifted. */
+  get clings(): boolean {
+    return false;
+  }
+
   get alive(): boolean {
     return !this.disposed && this.health > 0;
   }
@@ -112,6 +126,16 @@ export class Entity {
 
   get thrown(): boolean {
     return this.thrownTimer > 0;
+  }
+
+  /** Mass as felt by whatever hits it. A shield is as hard to move as whoever carries it. */
+  get impactMass(): number {
+    return this.mass;
+  }
+
+  /** Middle of the body, which for a person is not where its node is. */
+  get center(): Vector3 {
+    return this.getBox().center;
   }
 
   /** World-space bounds, for aiming. */
@@ -138,6 +162,8 @@ export class Entity {
     this.held = true;
     this.thrownTimer = 0;
     this.curveTimer = 0;
+    this.power = 1;
+    this.spent.clear();
     this.setLayer(Layer.Held);
     this.body.setGravityFactor(0);
     this.body.setAngularDamping(2.5);
@@ -152,6 +178,7 @@ export class Entity {
   }
 
   launch(velocity: Vector3, curve: Vector3, curveTime: number): void {
+    this.spent.clear();
     this.body.setLinearDamping(0);
     this.body.setLinearVelocity(velocity);
     this.thrownTimer = THROWN_TIME;
@@ -175,13 +202,14 @@ export class Entity {
     }
     if (this.graceTimer > 0 && !this.held) {
       this.graceTimer -= dt;
-      if (this.graceTimer <= 0) this.setLayer(this.layer);
+      if (this.graceTimer <= 0) this.setLayer(this.thrown ? Layer.Thrown : this.layer);
     }
     if (this.thrownTimer > 0) {
       this.thrownTimer -= dt;
       if (this.thrownTimer <= 0 || this.velocity().lengthSquared() < 1) {
         this.thrownTimer = 0;
         this.body.setLinearDamping(0.02);
+        if (this.graceTimer <= 0 && !this.held) this.setLayer(this.layer);
       }
     }
   }
@@ -197,7 +225,7 @@ export class Entity {
   }
 
   protected tintAmount(): number {
-    return this.flashAmount * 0.8;
+    return this.flashAmount * 0.6;
   }
 
   /** Mass from the weight, inertia from the shape. Locked bodies stay upright. */
@@ -224,10 +252,21 @@ export class Entity {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.physics.owners.delete(this.body);
     this.body.dispose();
     this.shape.dispose();
     for (const child of this.childShapes) child.dispose();
     this.view.dispose();
+  }
+
+  /** Swap collision geometry without losing the body's velocity. */
+  protected replaceShape(shape: PhysicsShape): void {
+    const old = this.shape;
+    shape.filterMembershipMask = old.filterMembershipMask;
+    shape.filterCollideMask = old.filterCollideMask;
+    this.shape = shape;
+    this.body.shape = shape;
+    old.dispose();
   }
 
   protected setLayer(layer: number): void {

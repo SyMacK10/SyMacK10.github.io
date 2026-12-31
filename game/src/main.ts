@@ -3,8 +3,11 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
+import atlasUrl from './assets/atlas.png?url';
+import { Pack } from './assets/Pack';
+import manifest from './assets/pack.json';
+import packUrl from './assets/pack.bin?url';
 import { Tuning } from './core/tuning';
-import { PLAZA } from './data';
 import { Game } from './Game';
 import { GamepadDevice } from './input/GamepadDevice';
 import { InputManager } from './input/InputManager';
@@ -22,6 +25,12 @@ function safeStorage(): Storage | undefined {
   }
 }
 
+async function loadPack(): Promise<Pack> {
+  const response = await fetch(packUrl);
+  if (!response.ok) throw new Error(`models did not load (${response.status})`);
+  return new Pack(manifest, await response.arrayBuffer());
+}
+
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
@@ -30,14 +39,14 @@ async function main(): Promise<void> {
   const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
   // Sharp on high-density screens without paying for every last pixel.
   engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
-  const havok = await HavokPhysics({ locateFile: () => havokWasmUrl });
+  const [havok, pack] = await Promise.all([HavokPhysics({ locateFile: () => havokWasmUrl }), loadPack()]);
   const scene = new Scene(engine);
 
   const tuning = new Tuning(safeStorage());
   const gamepad = new GamepadDevice(() => tuning.get('stickSensitivity'));
   const input = new InputManager([new KeyboardMouseDevice(canvas), gamepad]);
-  const game = new Game(scene, havok, input, tuning);
-  setupRendering(game, PLAZA.halfSize);
+  const game = new Game(scene, havok, input, tuning, { pack });
+  setupRendering(game, atlasUrl);
   game.start();
 
   const hud = new Hud(hudRoot, game, () => engine.getFps());
