@@ -41,9 +41,15 @@ npm run build    # static files in dist/, works from any sub-path
 | Dodge (no damage while it lasts) | Shift | B |
 | Choose a card | Mouse or A / D, then click; or its number | Left stick, then A |
 | Other cards, once bought | R | X |
+| Lock on, let go | Middle click or F | Press right stick |
+| Next target while locked on | Flick the mouse | Flick the right stick |
 | Pause | Esc | Menu |
 
-Pausing frees the mouse and shows the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run, erase progress. Under them, the hero's height, build and colours. All of it is saved in the browser.
+Menus work with the mouse, the arrow keys and the controller. While locked on to something that cannot be lifted, grab takes the nearest loose thing ahead.
+
+The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
+
+Add `?debug` to the address, or press the key left of 1, for the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
 
 ## Where things are
 
@@ -56,7 +62,8 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 | `src/abilities/` | Ability interface and four slots: grab, burst, hover, singularity |
 | `src/modifiers/Modifiers.ts` | What each modifier does |
 | `src/combat/` | Explosions, warning rings, beams, suppression fields |
-| `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page |
+| `src/audio/` | Sounds for what the game announces, and the music, played live from `music.json` |
+| `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page and menus |
 | `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |
 | `src/core/events.ts` | Everything the game announces: grab, throw, impact, death and more |
@@ -71,6 +78,10 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
 - **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.
+- **Hint:** text goes in `hints.json`, and when it shows in `Coach.ts`.
+- **Sound:** put an MP3 in `src/audio/files/`, name it in `sounds.json`, and play it from `Soundtrack.ts`. A prop's `sound` says what it is made of.
+- **Music:** each district has a tempo, a root note, four chords and a bass line in `music.json`. Layers join in as heat rises.
+- **Head or outfit for the hero:** add it in `tools/characters/parts.mjs`, name it in `creator.json`, and bake.
 - **Story:** scenes play in order from `wakes` in `story.json`, one per awakening; `again` repeats after the last.
 
 ## Art
@@ -79,7 +90,7 @@ Characters and animations come from the [OpenGame Game Character Database](https
 
 | In the game | Character |
 | --- | --- |
-| Hero | Istra Ember of Quarry |
+| Hero | Istra Ember of Quarry, with heads and outfits from others |
 | Agents, one of two at random | Istra Ember of Switchyard, Neri Gale of Switchyard |
 | Riot unit | Kestrel Braid |
 | Riot Captain | Demir Aslan |
@@ -88,10 +99,14 @@ Characters and animations come from the [OpenGame Game Character Database](https
 | Drone Controller | Sorel Flint of Glasshouse |
 | Suppressor Commander | Venn Flint of Quarry |
 
-They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but the hero cannot be changed.
+They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but there is no character creator.
 
 `npm test` uses the KayKit people. `CAST=1 npm test` plays the same tests with the downloaded ones.
 
-What can be changed: colours by zone, height, build, and the whole body. Each model is a single mesh, so hair, face and clothes are not separate parts.
+The hero is put together from a head and an outfit, cut from several of these characters: eight heads and four outfits, with colours for skin, hair and three zones of clothing. Face and hair come as one piece.
 
 `src/assets/` is baked by `tools/bake_assets.py` from the [KayKit](https://kaylousberg.com/game-assets) City Builder, Adventurers and Prototype packs by Kay Lousberg, released under CC0. Shields, drones, the Warden and some street furniture are generated by the script. To rebuild: `python3 tools/bake_assets.py <folder with the packs>` (needs numpy and Pillow).
+
+## Sound
+
+The effects and ambience in `src/audio/files/` come from the npm package [game-sound-effects](https://www.npmjs.com/package/game-sound-effects), whose sounds are released under CC0. The music is synthesised in the browser; there are no music files.

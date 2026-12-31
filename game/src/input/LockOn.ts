@@ -13,7 +13,7 @@ const REACH = 0.5;
 const NEXT_REACH = 0.8;
 /** Behind cover for this long, a target is lost. */
 const LOST_AFTER = 1.2;
-const TURN = 11;
+const TURN = 16;
 const FASTEST = 9;
 /** Turning the view this much in a moment moves on to the next target on that side. */
 const FLICK = 0.2;

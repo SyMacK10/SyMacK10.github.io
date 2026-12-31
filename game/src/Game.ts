@@ -539,7 +539,7 @@ export class Game {
 
 /** What each level of a lab upgrade is worth. */
 const HEALTH_STEP = 15;
-const MEND_STEP = 0.25;
+const MEND_STEP = 0.2;
 /** Reinforcements appear at roof height, where there is a sky. */
 const DROP_HEIGHT = 15;
 const SETTLE_STEPS = 12;

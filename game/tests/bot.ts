@@ -58,7 +58,15 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     device.move.y = way.x * s + way.z * c;
   };
 
-  return (dt = 1 / 60): void => {
+  /** Off the rails when a train is coming: which way, or 0. */
+  const offTrack = (): number => {
+    const { trains, layout } = game.run!;
+    const { x } = game.player.position;
+    const at = layout.def.trains?.find((t, i) => Math.abs(x - t.x) < 2.6 && trains!.due(i) < 1.7);
+    return at ? -Math.sign(at.x) : 0;
+  };
+
+  const act = (dt: number): void => {
     const { run, player, grab } = game;
     if (!run) return;
     device.held.clear();
@@ -87,7 +95,9 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       const from = enemies.filter((e) => e.type === 'suppressor' || e === boss).sort((a, b) => Vector3.Distance(a.position, p) - Vector3.Distance(b.position, p))[0];
       if (from) {
         const { startZ, gateZ } = run.segment;
-        const out = p.subtract(from.position).normalize().scaleInPlace(12).addInPlace(p);
+        const flat = p.subtract(from.position);
+        flat.y = 0;
+        const out = flat.normalize().scaleInPlace(12).addInPlace(p);
         out.z = Math.max(startZ + 4, Math.min(gateZ - 4, out.z));
         if (Math.abs(out.z - p.z) < 3) out.x += p.x > 0 ? -10 : 10;
         steer(from.position, dt);
@@ -193,5 +203,13 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       const next = run.gate.locks.find((l) => l.alive);
       return new Vector3(next?.position.x ?? 0, 0, run.gate.z - 11);
     }
+  };
+
+  return (dt = 1 / 60): void => {
+    act(dt);
+    const way = game.run?.phase === 'play' ? offTrack() : 0;
+    if (!way) return;
+    device.move.x = way * Math.cos(game.camera.yaw);
+    device.move.y = way * Math.sin(game.camera.yaw);
   };
 }

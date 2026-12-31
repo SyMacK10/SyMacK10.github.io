@@ -183,6 +183,35 @@ describe('locking on', () => {
   });
 });
 
+describe('supplies', () => {
+  it('fall in when there is nothing left to throw, so that no fight can become impossible', async () => {
+    const { game, run } = await createGame({ seed: 5, district: 3 });
+    game.player.hurt = () => undefined;
+    const loose = () => [...game.entities.all].filter((e) => e.kind === 'prop' && game.grab.canLift(e));
+    for (const e of loose()) game.entities.remove(e);
+    expect(loose()).toHaveLength(0);
+    run(4);
+    expect(loose().length).toBeGreaterThan(2);
+  });
+
+  it('do not get in the way of the finisher', async () => {
+    const { game, run } = await createGame({ seed: 5, district: 3 });
+    game.player.hurt = () => undefined;
+    const warden = game.run!.callWarden(game.player.position.add(new Vector3(0, -0.95, 12)));
+    // The one at the end, not the one that hunts.
+    game.run!.boss = warden;
+    run(3);
+    warden.damage(Infinity);
+    run(1);
+    expect(warden.broken).toBe(true);
+    const between = Vector3.Lerp(game.player.position, warden.position, 0.5);
+    game.spawnProp('crate', new Vector3(between.x, 1, between.z));
+    aimAt(game, new Vector3(between.x, 1.6, between.z));
+    run(0.1);
+    expect(game.grab.target?.type).toBe('warden');
+  });
+});
+
 describe('giving up', () => {
   it('ends the day and keeps the fragments', async () => {
     const profile = new Profile();

@@ -125,7 +125,8 @@ export class Soundtrack {
   private follow(): void {
     const { run } = this.game;
     const phase = run?.phase ?? 'play';
-    this.music.play(phase === 'prologue' ? null : SCORES[this.game.theme]);
+    // The title has the chords; the walk to work only the street.
+    this.music.play(phase === 'prologue' && !this.game.paused ? null : SCORES[this.game.theme]);
     if (run && run.heat.full !== this.hot) {
       this.hot = run.heat.full;
       if (this.hot) this.mixer.play('siren');

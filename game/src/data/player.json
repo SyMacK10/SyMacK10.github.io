@@ -1,8 +1,8 @@
 {
   "health": 100,
-  "regenDelay": 4,
-  "regenRate": 6,
-  "regenTo": 0.5,
+  "regenDelay": 3.5,
+  "regenRate": 8,
+  "regenTo": 0.6,
   "radius": 0.38,
   "height": 1.8,
   "mass": 80,

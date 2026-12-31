@@ -19,6 +19,8 @@ export interface Play {
 }
 
 const VOICES = 22;
+/** The files are quieter than the music. */
+const EFFECTS_LIFT = 1.7;
 const GAP = 0.045;
 const SPREAD = 0.07;
 
@@ -69,7 +71,7 @@ export class Mixer {
     const now = this.context.currentTime;
     this.master.gain.setTargetAtTime(master * master, now, 0.02);
     this.music.gain.setTargetAtTime(music * music, now, 0.02);
-    this.effects.gain.setTargetAtTime(effects * effects, now, 0.02);
+    this.effects.gain.setTargetAtTime(effects * effects * EFFECTS_LIFT, now, 0.02);
   }
 
   muffle(on: boolean): void {

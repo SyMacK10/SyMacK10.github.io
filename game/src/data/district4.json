@@ -4,12 +4,12 @@
   "arrival": "No walls here. Throw them off, and stay away from the edge",
   "halfWidth": 30,
   "deck": 11,
-  "active": [5, 12],
+  "active": [4, 11],
   "heatRate": 0.65,
   "startLength": 12,
   "blockLength": 48,
   "blocksPerRun": 3,
-  "waiting": [5, 7, 8, 9],
+  "waiting": [5, 6, 8, 9],
   "blocks": [
     {
       "id": "jam",

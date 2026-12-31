@@ -1,7 +1,7 @@
 [
   { "id": "health", "group": "Body", "name": "Thicker skin", "text": "+15 health", "costs": [20, 40, 70, 110] },
   { "id": "dodge", "group": "Body", "name": "Second step", "text": "+1 dodge before you need a breath", "costs": [35, 90] },
-  { "id": "mend", "group": "Body", "name": "Quick healing", "text": "Health comes back up to 75% instead of 50%", "costs": [60] },
+  { "id": "mend", "group": "Body", "name": "Quick healing", "text": "Health comes back up to 80% instead of 60%", "costs": [60] },
   { "id": "reroll", "group": "Mind", "name": "Think again", "text": "+1 reroll of a pick per run", "costs": [15, 35, 60] },
   { "id": "choice", "group": "Mind", "name": "Wider view", "text": "A fourth option at every pick", "costs": [80] },
   { "id": "recall", "group": "Mind", "name": "Sharper recall", "text": "Remembered dangers show up 3 seconds earlier", "costs": [30] },

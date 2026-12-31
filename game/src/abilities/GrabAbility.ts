@@ -226,17 +226,17 @@ export class GrabAbility implements Ability {
 
   private findTarget(): void {
     const { camera, player, entities, physics, tuning } = this.ctx;
-    const hit = findNearestToReticle(
-      [...entities.all].filter((e) => e.grabbable && !e.held),
-      {
-        origin: camera.position,
-        direction: camera.forward,
-        player: player.position,
-        range: tuning.get('grabRange'),
-        cone: this.def.coneAngle,
-      },
-      physics,
-    );
+    const query = {
+      origin: camera.position,
+      direction: camera.forward,
+      player: player.position,
+      range: tuning.get('grabRange'),
+      cone: this.def.coneAngle,
+    };
+    const loose = [...entities.all].filter((e) => e.grabbable && !e.held);
+    // Once the Warden is on its knees, nothing lying about may get in the way of the finisher.
+    const kneeling = loose.filter((e) => e instanceof Warden && this.canLift(e));
+    const hit = (kneeling.length > 0 ? findNearestToReticle(kneeling, query, physics) : null) ?? findNearestToReticle(loose, query, physics);
     const found = hit?.entity ?? null;
     if (this.ctx.locked && (!found || !this.canLift(found))) this.setTarget(this.nearestLoose() ?? found);
     else this.setTarget(found);

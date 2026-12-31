@@ -2,12 +2,12 @@
   "name": "Downtown",
   "theme": "street",
   "arrival": "Throw something heavy at the red locks to open the gate",
-  "active": [3, 12],
+  "active": [2, 8],
   "halfWidth": 20,
   "startLength": 12,
   "blockLength": 48,
   "blocksPerRun": 3,
-  "waiting": [3, 5, 6, 9],
+  "waiting": [2, 4, 5, 8],
   "blocks": [
     {
       "id": "gridlock",

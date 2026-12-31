@@ -49,6 +49,13 @@ const FRAGMENTS = { block: 5, boss: 25, escape: 80 };
 const HOT = 60;
 const RECALL = 3;
 const SUPPRESSORS = 2;
+/** Anyone this long behind the block's entrance will not find a way back. */
+const STRAY_TIME = 14;
+const STRAY_BEHIND = 6;
+/** Fewer things to throw than this, and more are dropped in. Without them a boss or a lock could never be broken. */
+const STOCK_LEAST = 4;
+const STOCK_EVERY = 2.5;
+const STOCK = ['crate', 'heavyCrate', 'crate', 'barrel'];
 /** Set once the Warden has shown itself, so that it need not be introduced again. */
 const WARDEN_SEEN = 'warden';
 /** Set once the walk to work has been taken. */
@@ -78,6 +85,8 @@ export class Run {
   strikes: Strikes | null = null;
 
   private spawnTimer = HEAT.spawnInterval[0];
+  private stockTimer = STOCK_EVERY;
+  private readonly strays = new Map<Enemy, number>();
   /** The boss is down, or the run is over: seconds until the next screen. */
   private winding = 0;
   private guard = 0;
@@ -204,6 +213,8 @@ export class Run {
         this.heat.tick(dt);
         this.reinforce(dt);
       }
+      this.restock(dt);
+      this.dropStrays(dt);
       this.strikes?.update(dt);
       this.huntWithWarden(dt);
       this.checkGate();
@@ -293,6 +304,7 @@ export class Run {
     for (const gate of this.gates) gate.dispose();
     this.gates = [];
     this.trains?.dispose();
+    this.strays.clear();
     this.trains = this.strikes = this.boss = this.warden = null;
     this.visit = 0;
   }
@@ -411,6 +423,39 @@ export class Run {
   private dismissWarden(): void {
     if (this.warden) this.game.entities.remove(this.warden);
     this.warden = null;
+  }
+
+  /** Whoever got shut out would count as an opponent for ever, and keep others from coming. */
+  private dropStrays(dt: number): void {
+    const { director } = this.game;
+    const line = this.segment.startZ - STRAY_BEHIND;
+    for (const e of [...director.list]) {
+      if (e.held || !e.alive || e === this.boss || e.position.z > line) this.strays.delete(e);
+      else {
+        const seconds = (this.strays.get(e) ?? 0) + dt;
+        this.strays.set(e, seconds);
+        if (seconds < STRAY_TIME) continue;
+        this.strays.delete(e);
+        director.remove(e);
+      }
+    }
+  }
+
+  /** When nearly everything has been thrown away, more falls from above. */
+  private restock(dt: number): void {
+    this.stockTimer -= dt;
+    if (this.stockTimer > 0) return;
+    this.stockTimer = STOCK_EVERY;
+    const { game } = this;
+    if (this.gate?.open) return;
+    const { startZ } = this.segment;
+    let left = 0;
+    for (const e of game.entities.all) if (e.kind === 'prop' && e.position.z > startZ && game.grab.canLift(e)) left++;
+    for (; left < STOCK_LEAST; left++) {
+      const at = this.openSpot(game.player.position, 4, 13);
+      at.y = game.director.dropHeight;
+      game.spawnProp(STOCK[Math.floor(this.random() * STOCK.length)], at);
+    }
   }
 
   private reinforce(dt: number): void {
