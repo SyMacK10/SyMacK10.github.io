@@ -1,0 +1,45 @@
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Entity } from '../entities/Entity';
+
+export interface ImpactEvent {
+  a: Entity;
+  /** Undefined when `a` hit static world geometry. */
+  b: Entity | undefined;
+  point: Vector3;
+  normal: Vector3;
+  /** Closing speed along the contact normal, m/s. */
+  speed: number;
+  /** Reduced mass x closing speed, kg m/s. */
+  impulse: number;
+  damageA: number;
+  damageB: number;
+  /** True if either body was thrown by the player and has not settled yet. */
+  thrown: boolean;
+}
+
+export interface GameEvents {
+  grab: { entity: Entity };
+  throw: { entity: Entity; velocity: Vector3; speed: number; swing: number };
+  impact: ImpactEvent;
+  /** `entity` is undefined for the player, who is not a physics entity. */
+  death: { kind: 'player' | 'enemy' | 'prop'; entity: Entity | undefined };
+}
+
+type Handler<T> = (payload: T) => void;
+
+export class EventBus<Events extends object> {
+  private readonly handlers = new Map<keyof Events, Set<Handler<never>>>();
+
+  on<K extends keyof Events>(type: K, handler: Handler<Events[K]>): () => void {
+    let set = this.handlers.get(type);
+    if (!set) this.handlers.set(type, (set = new Set()));
+    set.add(handler as Handler<never>);
+    return () => set.delete(handler as Handler<never>);
+  }
+
+  emit<K extends keyof Events>(type: K, payload: Events[K]): void {
+    const set = this.handlers.get(type);
+    if (!set) return;
+    for (const handler of [...set]) (handler as Handler<Events[K]>)(payload);
+  }
+}

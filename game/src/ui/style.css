@@ -1,0 +1,169 @@
+:root {
+  color-scheme: dark;
+  font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  color: #f2f3f5;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #a8b7cc;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+#reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.65);
+}
+#reticle[data-state='ready'],
+#reticle[data-state='held'] {
+  background: #ffd933;
+}
+#reticle[data-state='held'] {
+  box-shadow:
+    0 0 0 1.5px rgb(0 0 0 / 0.65),
+    0 0 0 6px transparent,
+    0 0 0 7.5px #ffd933;
+}
+#reticle[data-state='heavy'] {
+  background: #8c8c99;
+}
+#health {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  width: min(240px, 40vw);
+  height: 12px;
+  padding: 2px;
+  background: rgb(15 17 22 / 0.75);
+  border-radius: 3px;
+}
+#health-fill {
+  height: 100%;
+  background: #6fd08c;
+  border-radius: 1px;
+  transform-origin: left;
+}
+#fps,
+#prompts {
+  position: absolute;
+  padding: 3px 8px;
+  background: rgb(15 17 22 / 0.75);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+#fps {
+  left: 20px;
+  top: 20px;
+}
+#prompts {
+  right: 20px;
+  bottom: 20px;
+  max-width: calc(100vw - 40px - min(240px, 40vw) - 16px);
+}
+#hurt,
+#wipe {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+#hurt {
+  box-shadow: inset 0 0 120px 20px rgb(200 30 20 / 0.75);
+}
+#wipe {
+  background: #0f1116;
+}
+#pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(15 17 22 / 0.45);
+  pointer-events: auto;
+  cursor: pointer;
+}
+#pause[hidden] {
+  display: none;
+}
+#pause-text {
+  margin-top: 25vh;
+  padding: 8px 14px;
+  background: rgb(15 17 22 / 0.85);
+  border-radius: 4px;
+  font-size: 16px;
+}
+#debug {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  width: 250px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  background: rgb(15 17 22 / 0.9);
+  border-radius: 4px;
+  pointer-events: auto;
+}
+#debug[hidden] {
+  display: none;
+}
+#debug label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+#debug output {
+  font-variant-numeric: tabular-nums;
+}
+#debug input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 2px 0 0;
+  accent-color: #ffd933;
+}
+#debug button {
+  padding: 7px;
+  font: inherit;
+  color: inherit;
+  background: #333845;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+#debug button:hover {
+  background: #434a5a;
+}
+#debug :focus-visible {
+  outline: 2px solid #ffd933;
+}
+#fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #0f1116;
+}

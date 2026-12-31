@@ -1,0 +1,44 @@
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { CameraRig } from '../camera/CameraRig';
+import { clamp01, lerp } from '../core/math';
+import type { EventBus, GameEvents } from '../core/events';
+import type { Player } from '../entities/Player';
+
+const FULL_IMPULSE = 1600;
+const SHAKE_RANGE = 35;
+const STOP_MIN = 0.03;
+const STOP_MAX = 0.1;
+/** Gap between hit-stops, so a crate tumbling through a pile does not stutter. */
+const STOP_COOLDOWN = 0.18;
+
+/** Camera shake and hit-stop, driven only by game events. */
+export class Feel {
+  private stop = 0;
+  private cooldown = 0;
+
+  constructor(events: EventBus<GameEvents>, camera: CameraRig, player: Player) {
+    events.on('impact', (e) => {
+      const strength = clamp01(e.impulse / FULL_IMPULSE);
+      const near = clamp01(1 - Vector3.Distance(e.point, player.position) / SHAKE_RANGE);
+      camera.addShake((0.2 + 0.6 * strength) * near * (e.thrown ? 1 : 0.4));
+      const hitEnemy = e.a.kind === 'enemy' || e.b?.kind === 'enemy';
+      if (e.thrown && hitEnemy && this.cooldown <= 0) {
+        this.stop = lerp(STOP_MIN, STOP_MAX, strength);
+        this.cooldown = this.stop + STOP_COOLDOWN;
+      }
+    });
+    events.on('throw', () => camera.addShake(0.22));
+  }
+
+  /** Real time in. True while the simulation should stay frozen. */
+  update(dt: number): boolean {
+    this.cooldown -= dt;
+    if (this.stop <= 0) return false;
+    this.stop -= dt;
+    return true;
+  }
+
+  clear(): void {
+    this.stop = 0;
+  }
+}

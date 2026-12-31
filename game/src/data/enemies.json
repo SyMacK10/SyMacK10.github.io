@@ -1,0 +1,24 @@
+{
+  "grunt": {
+    "weight": 75,
+    "health": 100,
+    "radius": 0.4,
+    "height": 1.8,
+    "friction": 0.5,
+    "restitution": 0.1,
+    "color": [0.85, 0.36, 0.26],
+    "moveSpeed": 4.2,
+    "acceleration": 28,
+    "preferredRange": 9,
+    "shootRange": 26,
+    "shotCooldown": 1.8,
+    "shotWindup": 0.45,
+    "shotSpeed": 18,
+    "shotDamage": 8,
+    "shotSpread": 0.035,
+    "knockdownSpeed": 4,
+    "recoverDelay": 0.9,
+    "respawnDelay": 4,
+    "corpseTime": 1.5
+  }
+}
