@@ -1,7 +1,9 @@
+import type { Look } from '../assets/Cast';
 import type { RampDef } from '../world/LevelDef';
 import district1 from './district1.json';
 import enemies from './enemies.json';
 import heat from './heat.json';
+import looks from './looks.json';
 import modifiers from './modifiers.json';
 import player from './player.json';
 import props from './props.json';
@@ -142,3 +144,5 @@ export function lookup<T>(table: Record<string, T>, type: string, what: string):
   if (!def) throw new Error(`Unknown ${what} "${type}"`);
   return def;
 }
+
+export const LOOKS: Record<string, Look> = looks;

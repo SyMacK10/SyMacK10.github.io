@@ -1,10 +1,13 @@
 import { Material } from '@babylonjs/core/Materials/material';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { OutlineState } from '../entities/BodyView';
+
+const ATLAS = 'atlas';
 
 const OUTLINE: Record<Exclude<OutlineState, 'none'>, [Color3, number]> = {
   ready: [new Color3(1, 0.85, 0.2), 1],
@@ -13,32 +16,40 @@ const OUTLINE: Record<Exclude<OutlineState, 'none'>, [Color3, number]> = {
   held: [new Color3(0.66, 0.42, 1), 0.9],
 };
 
-/** The one texture every model shares, and the materials made from it. */
+/** Textures and the materials made from them. Most models share one texture, the atlas; people may have their own. */
 export class Materials {
   private readonly outlines = new Map<string, StandardMaterial>();
-  private texture: Texture | null = null;
-  private readonly users: StandardMaterial[] = [];
+  private readonly textures = new Map<string, BaseTexture>();
+  private readonly users = new Map<string, StandardMaterial[]>();
 
   constructor(readonly scene: Scene) {}
 
   /** Called by the page once there is a real GPU; tests run without. */
   setAtlas(url: string): void {
     // No mipmaps: they would bleed neighbouring palette cells into each other.
-    this.texture = new Texture(url, this.scene, { noMipmap: true, invertY: true });
-    this.texture.wrapU = this.texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-    for (const m of this.users) m.diffuseTexture = this.texture;
+    const texture = new Texture(url, this.scene, { noMipmap: true, invertY: true });
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    this.setTexture(ATLAS, texture);
   }
 
-  palette(name: string): StandardMaterial {
+  setTexture(skin: string, texture: BaseTexture): void {
+    this.textures.set(skin, texture);
+    for (const m of this.users.get(skin) ?? []) m.diffuseTexture = texture;
+  }
+
+  /** `skin` names a texture; it may arrive later. */
+  palette(name: string, skin = ATLAS): StandardMaterial {
     const m = new StandardMaterial(name, this.scene);
     m.specularColor = Color3.Black();
-    m.diffuseTexture = this.texture;
-    this.users.push(m);
+    m.diffuseTexture = this.textures.get(skin) ?? null;
+    const users = this.users.get(skin) ?? [];
+    users.push(m);
+    this.users.set(skin, users);
     return m;
   }
 
-  ghost(name: string): StandardMaterial {
-    const m = this.palette(name);
+  ghost(name: string, skin = ATLAS): StandardMaterial {
+    const m = this.palette(name, skin);
     m.transparencyMode = Material.MATERIAL_ALPHABLEND;
     // Write depth so overlapping parts of one body do not show through each other.
     m.needDepthPrePass = true;

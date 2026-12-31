@@ -13,9 +13,6 @@ interface PartDef {
   bone: string;
   /** Part it hangs from; the torso if left out. */
   on?: string;
-  /** Capsule from the joint to here, in the bone's own frame, where +y runs along the limb. */
-  length: number;
-  radius: number;
   mass: number;
   /** Radians either way from the resting pose: twist along the limb, then swing. */
   twist: number;
@@ -23,12 +20,12 @@ interface PartDef {
 }
 
 const PARTS: PartDef[] = [
-  { bone: 'head', length: 0.72, radius: 0.33, mass: 4, twist: 0.5, swing: 0.5 },
+  { bone: 'head', mass: 4, twist: 0.5, swing: 0.5 },
   ...['l', 'r'].flatMap((s): PartDef[] => [
-    { bone: `upperarm.${s}`, length: 0.19, radius: 0.08, mass: 2, twist: 0.5, swing: 1.5 },
-    { bone: `lowerarm.${s}`, on: `upperarm.${s}`, length: 0.3, radius: 0.08, mass: 2, twist: 0.3, swing: 1.1 },
-    { bone: `upperleg.${s}`, length: 0.18, radius: 0.11, mass: 3, twist: 0.3, swing: 1.1 },
-    { bone: `lowerleg.${s}`, on: `upperleg.${s}`, length: 0.18, radius: 0.11, mass: 3, twist: 0.2, swing: 0.9 },
+    { bone: `upperarm.${s}`, mass: 2, twist: 0.5, swing: 1.5 },
+    { bone: `lowerarm.${s}`, on: `upperarm.${s}`, mass: 2, twist: 0.3, swing: 1.1 },
+    { bone: `upperleg.${s}`, mass: 3, twist: 0.3, swing: 1.1 },
+    { bone: `lowerleg.${s}`, on: `upperleg.${s}`, mass: 3, twist: 0.2, swing: 0.9 },
   ]),
 ];
 
@@ -133,8 +130,10 @@ export class Ragdoll {
     node.position = joint.applyRotationQuaternion(torsoRotation).addInPlace(torso.position);
     node.rotationQuaternion = torsoRotation.multiply(rest.rotation);
 
-    const r = def.radius * s;
-    const shape = new PhysicsShapeCapsule(new Vector3(0, r * 0.5, 0), new Vector3(0, Math.max(def.length * s - r, r * 0.6), 0), r, scene);
+    // Capsule from the joint along the bone, whose own +y runs down the limb.
+    const [length, radius] = this.rig.pack.body.limbs[def.bone.split('.')[0]];
+    const r = radius * s;
+    const shape = new PhysicsShapeCapsule(new Vector3(0, r * 0.5, 0), new Vector3(0, Math.max(length * s - r, r * 0.6), 0), r, scene);
     shape.material = { friction: 0.6, restitution: 0.1 };
     shape.filterMembershipMask = Layer.Limb;
     shape.filterCollideMask = COLLIDES[Layer.Limb];

@@ -369,7 +369,7 @@ export abstract class Enemy extends Entity {
     const { look } = this;
     this.setRotationLocked(false);
     if (!look) return;
-    this.replaceShape(torsoShape(this.def, this.scene));
+    this.replaceShape(torsoShape(this.def, look.rig.pack.body.torso, this.scene));
     this.setRotationLocked(false);
     this.ragdoll = new Ragdoll(this.scene, this.physics, look.rig, this, this.def.scale, this.def.height / 2);
     look.animator.overlay(null);
@@ -396,9 +396,10 @@ export abstract class Enemy extends Entity {
     const { look, def } = this;
     const node = this.view.mesh;
     const from = { position: node.position.clone(), rotation: (node.rotationQuaternion ?? Quaternion.Identity()).clone() };
-    // The torso hangs below the node's origin; the spot to stand on is under the torso itself.
+    // The torso is not at the node's origin; the spot to stand on is under the torso itself.
+    const [low, high] = look?.rig.pack.body.torso ?? [0, 0];
     const p = look
-      ? new Vector3(0, -def.height * 0.3, 0).applyRotationQuaternionInPlace(from.rotation).addInPlace(from.position)
+      ? new Vector3(0, ((low + high) / 2) * def.scale - def.height / 2, 0).applyRotationQuaternionInPlace(from.rotation).addInPlace(from.position)
       : from.position.clone();
     const mask = Layer.World | Layer.Prop;
     const floor = this.physics.raycast(p.add(new Vector3(0, 0.4, 0)), p.add(new Vector3(0, -3, 0)), mask, this.body);
@@ -428,10 +429,10 @@ function standingShape(def: EnemyDef, scene: Scene): PhysicsShapeCapsule {
 }
 
 /** Hips to shoulders, measured from the middle of the standing body. */
-function torsoShape(def: EnemyDef, scene: Scene): PhysicsShapeCapsule {
+function torsoShape(def: EnemyDef, [low, high, radius]: number[], scene: Scene): PhysicsShapeCapsule {
   const s = def.scale;
   const feet = def.height / 2;
-  return capsule(0.42 * s - feet, 0.82 * s - feet, 0.24 * s, def, scene);
+  return capsule((low + radius) * s - feet, (high - radius) * s - feet, radius * s, def, scene);
 }
 
 function capsule(from: number, to: number, radius: number, def: EnemyDef, scene: Scene): PhysicsShapeCapsule {

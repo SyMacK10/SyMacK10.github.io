@@ -48,6 +48,15 @@ export class Animator {
     return this.current;
   }
 
+  has(name: string): boolean {
+    return this.rig.pack.hasClip(name);
+  }
+
+  /** Ground speed at which a clip's feet do not slide. */
+  stride(name: string): number | undefined {
+    return this.rig.pack.clip(name).stride;
+  }
+
   play(name: string, options: PlayOptions = {}): void {
     this.speed = options.speed ?? 1;
     if (name === this.current && !options.restart) return;

@@ -23,24 +23,45 @@ export interface PackManifest {
   fps: number;
   meshes: Record<string, MeshEntry>;
   skeleton: BoneDef[];
-  clips: Record<string, { frames: number; rotation: number; hips: number }>;
+  clips: Record<string, { frames: number; rotation: number; hips: number; stride?: number }>;
   swatches: Record<string, number[]>;
+  /** For each skin, the average colour of each zone that can be repainted, in the order they are numbered. */
+  zones?: Record<string, Record<string, number[]>>;
+  body?: BodyPlan;
 }
+
+/** Sizes for physics, in metres for a character of scale 1. */
+export interface BodyPlan {
+  /** Bottom and top of the torso above the soles, then its radius. */
+  torso: number[];
+  /** Length along the bone from its joint, then radius. */
+  limbs: Record<string, number[]>;
+}
+
+/** The big-headed people in `src/assets`. */
+const STOUT: BodyPlan = {
+  torso: [0.18, 1.06, 0.24],
+  limbs: { head: [0.72, 0.33], upperarm: [0.19, 0.08], lowerarm: [0.3, 0.08], upperleg: [0.18, 0.11], lowerleg: [0.18, 0.11] },
+};
 
 /** One animation: a rotation per bone and the hip position, sampled at a fixed rate. */
 export interface Clip {
   frames: number;
   duration: number;
+  /** Ground speed in m/s at which the feet do not slide, if known. */
+  stride: number | undefined;
   /** frames x bones x 4 */
   rotation: Float32Array;
   /** frames x 3 */
   hips: Float32Array;
 }
 
-/** Every model and animation, unpacked from the output of `tools/bake_assets.py`. */
+/** Models and animations, unpacked from the output of `tools/bake_assets.py` or `tools/characters/bake.mjs`. */
 export class Pack {
   readonly skeleton: readonly BoneDef[];
   readonly fps: number;
+  readonly body: BodyPlan;
+  readonly zones: Record<string, Record<string, number[]>>;
   private readonly clips = new Map<string, Clip>();
   private readonly geometry = new Map<string, VertexData>();
 
@@ -50,6 +71,8 @@ export class Pack {
   ) {
     this.skeleton = manifest.skeleton;
     this.fps = manifest.fps;
+    this.body = manifest.body ?? STOUT;
+    this.zones = manifest.zones ?? {};
   }
 
   size(model: string): number[] {
@@ -64,6 +87,10 @@ export class Pack {
     return y;
   }
 
+  hasClip(name: string): boolean {
+    return name in this.manifest.clips;
+  }
+
   clip(name: string): Clip {
     let clip = this.clips.get(name);
     if (!clip) {
@@ -73,6 +100,7 @@ export class Pack {
       clip = {
         frames: def.frames,
         duration: (def.frames - 1) / this.fps,
+        stride: def.stride,
         rotation: Float32Array.from(raw, (v) => v / 32767),
         hips: new Float32Array(this.data, def.hips, def.frames * 3),
       };

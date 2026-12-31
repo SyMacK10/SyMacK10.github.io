@@ -1,0 +1,6 @@
+{
+  "hero": { "mesh": "hero", "skin": "hero" },
+  "agent": { "mesh": "gunner", "skin": "trooper" },
+  "riot": { "mesh": "trooper", "skin": "trooper", "build": 1.12, "colors": { "suit": "#aeb6c0", "trim": "#c8322c", "hose": "#33383f", "visor": "#ff5a3c" } },
+  "captain": { "mesh": "gunner", "skin": "trooper", "build": 1.18, "colors": { "suit": "#2b2f37", "trim": "#d8302c", "hose": "#e2b24a", "visor": "#ffd34d" } }
+}

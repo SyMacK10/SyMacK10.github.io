@@ -1,6 +1,7 @@
 import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -8,25 +9,16 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { Animator } from '../anim/Animator';
-import { Rig, type Pose } from '../anim/Rig';
-import type { Pack } from '../assets/Pack';
+import type { Pose, Rig } from '../anim/Rig';
+import type { Cast } from '../assets/Cast';
 import { inflate, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 
-const hulls = new WeakMap<Pack, Map<string, Float32Array>>();
-const rigs = new WeakMap<Pack, Rig>();
+const hulls = new WeakMap<VertexData, Float32Array>();
 
-export function rigOf(pack: Pack): Rig {
-  let rig = rigs.get(pack);
-  if (!rig) rigs.set(pack, (rig = new Rig(pack)));
-  return rig;
-}
-
-function hullPositions(pack: Pack, model: string): Float32Array {
-  let byModel = hulls.get(pack);
-  if (!byModel) hulls.set(pack, (byModel = new Map()));
-  let out = byModel.get(model);
-  if (!out) byModel.set(model, (out = inflate(pack.vertexData(model))));
+function hullOf(data: VertexData): Float32Array {
+  let out = hulls.get(data);
+  if (!out) hulls.set(data, (out = inflate(data)));
   return out;
 }
 
@@ -59,28 +51,32 @@ export class CharacterView implements BodyView {
   readonly rig: Rig;
   private readonly skeleton: Skeleton;
   private readonly material: StandardMaterial;
+  /** The texture this model has to itself, if it has one. */
+  private readonly texture: string | undefined;
+  private size = 1;
   private hull: Mesh | null = null;
   private ghost: Mesh | null = null;
   private ghostMaterial: StandardMaterial | null = null;
 
   constructor(
     private readonly scene: Scene,
-    private readonly pack: Pack,
+    private readonly cast: Cast,
     private readonly materials: Materials,
     private readonly model: string,
     private readonly recycle?: (view: CharacterView) => void,
   ) {
-    this.rig = rigOf(pack);
+    this.rig = cast.rig;
     this.mesh = new TransformNode(model, scene);
     this.mesh.rotationQuaternion = Quaternion.Identity();
     this.skeleton = new Skeleton(`${model}-bones`, model, scene);
-    for (const def of pack.skeleton) {
+    for (const def of cast.pack.skeleton) {
       const parent = def.parent < 0 ? null : this.skeleton.bones[def.parent];
       const m = Matrix.Compose(Vector3.One(), Quaternion.FromArray(def.rotation), Vector3.FromArray(def.position));
       new Bone(def.name, this.skeleton, parent, m);
     }
-    this.material = materials.palette(`${model}-mat`);
-    this.skin = this.attach(skinned(scene, `${model}-skin`, pack.vertexData(model)), this.material);
+    this.texture = cast.look(model) ? model : undefined;
+    this.material = materials.palette(`${model}-mat`, this.texture);
+    this.skin = this.attach(skinned(scene, `${model}-skin`, cast.geometry(model)), this.material);
     this.animator = new Animator(this.rig, this.rig.below('spine'));
     this.applyPose(this.animator.pose);
   }
@@ -90,15 +86,25 @@ export class CharacterView implements BodyView {
     this.mesh.setEnabled(true);
     this.mesh.position.copyFrom(at);
     this.mesh.rotationQuaternion?.set(0, 0, 0, 1);
-    for (const m of [this.skin, this.hull, this.ghost]) {
-      if (!m) continue;
+    this.size = size;
+    for (const m of this.layers()) {
       m.position.set(0, -feet, 0);
-      m.scaling.setAll(size);
+      m.scaling.setAll(size * this.cast.height(this.model));
+    }
+  }
+
+  /** Take on a change of build or height. Colours are the material's business. */
+  restyle(): void {
+    const data = this.cast.geometry(this.model);
+    for (const m of this.layers()) {
+      const positions = m === this.hull ? hullOf(data) : (data.positions as Float32Array);
+      m.setVerticesData(VertexBuffer.PositionKind, positions);
+      m.scaling.setAll(this.size * this.cast.height(this.model));
     }
   }
 
   applyPose(pose: Pose): void {
-    this.pack.skeleton.forEach((def, i) => {
+    this.cast.pack.skeleton.forEach((def, i) => {
       rotation.set(pose.rotation[i * 4], pose.rotation[i * 4 + 1], pose.rotation[i * 4 + 2], pose.rotation[i * 4 + 3]);
       const p = def.parent < 0 ? pose.hips : def.position;
       Matrix.ComposeToRef(scale, rotation, position.set(p[0], p[1], p[2]), local);
@@ -116,7 +122,7 @@ export class CharacterView implements BodyView {
       return;
     }
     this.hull ??= this.attach(
-      skinned(this.scene, `${this.model}-hull`, this.pack.vertexData(this.model), hullPositions(this.pack, this.model)),
+      skinned(this.scene, `${this.model}-hull`, this.cast.geometry(this.model), hullOf(this.cast.geometry(this.model))),
       this.materials.outline(state),
     );
     this.hull.material = this.materials.outline(state);
@@ -127,9 +133,9 @@ export class CharacterView implements BodyView {
     const solid = alpha >= 0.995;
     if (solid && !this.ghost) return;
     if (!solid && !this.ghost) {
-      this.ghostMaterial = this.materials.ghost(`${this.model}-ghost`);
+      this.ghostMaterial = this.materials.ghost(`${this.model}-ghost`, this.texture);
       this.ghost = this.attach(
-        skinned(this.scene, `${this.model}-ghost`, this.pack.vertexData(this.model)),
+        skinned(this.scene, `${this.model}-ghost`, this.cast.geometry(this.model)),
         this.ghostMaterial,
       );
     }
@@ -144,6 +150,10 @@ export class CharacterView implements BodyView {
     this.setTint(Color3.Black(), 0);
     this.mesh.setEnabled(false);
     this.recycle?.(this);
+  }
+
+  private layers(): Mesh[] {
+    return [this.skin, this.hull, this.ghost].filter((m) => m !== null);
   }
 
   private attach(mesh: Mesh, material: StandardMaterial): Mesh {

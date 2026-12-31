@@ -5,6 +5,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { AbilitySlots, type AbilityContext } from './abilities/Ability';
 import { GrabAbility } from './abilities/GrabAbility';
 import { findNearestToReticle } from './abilities/targeting';
+import { Cast } from './assets/Cast';
 import type { Pack } from './assets/Pack';
 import { CameraRig } from './camera/CameraRig';
 import { Blasts } from './combat/Blasts';
@@ -46,6 +47,8 @@ const END_SPEED = 0.45;
 
 export interface GameOptions {
   pack: Pack;
+  /** Who the people are, if not those in `pack`. */
+  cast?: Cast;
   /** Play in this room, with no run: for tests and experiments. */
   room?: LevelDef;
   /** Fixes the layout and the draws of the first run. */
@@ -99,7 +102,7 @@ export class Game {
     this.seed = options.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.physics = new PhysicsWorld(scene, havok);
     this.materials = new Materials(scene);
-    this.views = new ViewFactory(scene, options.pack, this.materials);
+    this.views = new ViewFactory(scene, options.pack, options.cast ?? new Cast(options.pack), this.materials);
     this.scenery = new SceneryModels(scene, options.pack, this.materials);
     this.surface = new StandardMaterial('surface', scene);
     this.surface.specularColor = Color3.Black();
@@ -107,6 +110,9 @@ export class Game {
     const def = this.plan();
     this.level = this.buildLevel(def);
     this.player = new Player(this.views, this.physics, PLAYER, vec3(def.playerStart));
+    this.views.cast.onChange = (model) => {
+      if (model === 'hero') this.player.look.view.restyle();
+    };
     this.camera = new CameraRig(scene, this.physics, PLAYER.camera);
     this.projectiles = new Projectiles(scene, this.physics, (e, amount) => {
       // Locks are made to stop bullets.

@@ -1,8 +1,10 @@
 import { clamp } from '../core/math';
 import type { Animator } from './Animator';
 
-/** Ground speed in m/s at which each clip's feet stop sliding, for a body of scale 1. */
-const STRIDE = { walk: 1.7, run: 5.2, back: 2.6, strafe: 4 };
+/** Ground speed in m/s at which each clip's feet stop sliding, for clips that do not say. */
+const STRIDE: Record<string, number> = { walk: 1.7, run: 5.2, back: 2.6, strafeLeft: 4, strafeRight: 4 };
+/** Faster than this is a sprint, if there is a clip for it. */
+const SPRINT = 5.6;
 
 /** Pick legs to suit a velocity, relative to which way the body faces. */
 export function gait(animator: Animator, vx: number, vz: number, yaw: number, scale = 1): void {
@@ -16,16 +18,13 @@ export function gait(animator: Animator, vx: number, vz: number, yaw: number, sc
   const ahead = vx * sin + vz * cos;
   const right = vx * cos - vz * sin;
   let name = 'run';
-  let stride = STRIDE.run;
   if (Math.abs(right) > Math.abs(ahead)) {
     name = right > 0 ? 'strafeRight' : 'strafeLeft';
-    stride = STRIDE.strafe;
   } else if (ahead < 0) {
     name = 'back';
-    stride = STRIDE.back;
   } else if (speed < 2.4) {
     name = 'walk';
-    stride = STRIDE.walk;
-  }
+  } else if (speed > SPRINT * scale && animator.has('sprint')) name = 'sprint';
+  const stride = animator.stride(name) || STRIDE[name];
   animator.play(name, { speed: clamp(speed / (stride * scale), 0.5, 2) });
 }

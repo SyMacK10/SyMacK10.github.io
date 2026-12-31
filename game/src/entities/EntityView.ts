@@ -8,6 +8,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Scene } from '@babylonjs/core/scene';
+import type { Cast } from '../assets/Cast';
 import type { Pack } from '../assets/Pack';
 import { inflate, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
@@ -95,6 +96,7 @@ export class ViewFactory {
   constructor(
     readonly scene: Scene,
     readonly pack: Pack,
+    readonly cast: Cast,
     readonly materials: Materials,
   ) {}
 
@@ -112,7 +114,7 @@ export class ViewFactory {
     const spare = this.idle.get(model)?.pop();
     const view =
       spare ??
-      new CharacterView(this.scene, this.pack, this.materials, model, (v) => {
+      new CharacterView(this.scene, this.cast, this.materials, model, (v) => {
         const list = this.idle.get(model) ?? [];
         list.push(v);
         this.idle.set(model, list);

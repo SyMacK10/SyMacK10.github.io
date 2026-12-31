@@ -28,6 +28,14 @@ export class Rig {
     return i;
   }
 
+  /** The pose the models were made in. */
+  rest(): Pose {
+    const pose = this.createPose();
+    this.pack.skeleton.forEach((b, i) => pose.rotation.set(b.rotation, i * 4));
+    pose.hips.set(this.pack.skeleton[0].position);
+    return pose;
+  }
+
   createPose(): Pose {
     return { rotation: new Float32Array(this.count * 4), hips: new Float32Array(3) };
   }
