@@ -1,10 +1,16 @@
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Beams } from '../combat/Beams';
+import type { Blasts } from '../combat/Blasts';
 import type { CameraRig } from '../camera/CameraRig';
 import type { EventBus, GameEvents } from '../core/events';
 import type { Tuning } from '../core/tuning';
+import type { Entity } from '../entities/Entity';
 import type { EntityWorld } from '../entities/EntityWorld';
 import type { Player } from '../entities/Player';
+import type { Projectiles } from '../entities/Projectiles';
 import type { InputManager } from '../input/InputManager';
 import { SLOT_ACTIONS } from '../input/bindings';
+import type { ModifierId } from '../modifiers/Modifiers';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import type { PostDef } from '../world/LevelDef';
 
@@ -16,12 +22,22 @@ export interface AbilityContext {
   physics: PhysicsWorld;
   tuning: Tuning;
   events: EventBus<GameEvents>;
+  projectiles: Projectiles;
+  blasts: Blasts;
+  beams: Beams;
+  has(id: ModifierId): boolean;
+  spawnProp(type: string, position: Vector3): Entity;
+  hit(entity: Entity, damage: number): void;
   /** Things in this level that a lifted agent can hold on to. */
   readonly posts: readonly PostDef[];
 }
 
 export interface Ability {
   readonly id: string;
+  /** 0 to 1 while it recovers; 1 when it can be used. */
+  readonly ready: number;
+  /** Being used right now. */
+  readonly active: boolean;
   /** The slot's action was pressed. */
   press(): void;
   /** The slot's action was let go. */
@@ -33,6 +49,8 @@ export interface Ability {
 }
 
 export class AbilitySlots {
+  /** Suppressed as of the latest step. */
+  blocked = false;
   private readonly slots: (Ability | null)[] = SLOT_ACTIONS.map(() => null);
 
   get count(): number {
@@ -49,7 +67,14 @@ export class AbilitySlots {
     this.slots[index] = ability;
   }
 
-  update(dt: number, input: InputManager): void {
+  /** With `blocked`, nothing works: whatever was going on stops, and presses are lost. */
+  update(dt: number, input: InputManager, blocked = false): void {
+    if (blocked) {
+      if (!this.blocked) this.cancelAll();
+      this.blocked = true;
+      return;
+    }
+    this.blocked = false;
     this.slots.forEach((ability, i) => {
       if (!ability) return;
       const action = SLOT_ACTIONS[i];

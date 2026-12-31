@@ -2,14 +2,14 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PhysicsMotionType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin';
 import { PhysicsShapeCapsule } from '@babylonjs/core/Physics/v2/physicsShape';
 import { clamp, damp, wrapAngle } from '../core/math';
-import type { WardenDef } from '../data';
+import type { BossDef, WardenDef } from '../data';
 import { Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
 import type { EnemyContext } from './Enemy';
 import { Entity } from './Entity';
 import type { ViewFactory } from './EntityView';
 import { WardenView } from './WardenView';
 
-type Mode = 'landing' | 'walk' | 'stomp' | 'leap';
+type Mode = 'landing' | 'walk' | 'stomp' | 'leap' | 'broken';
 
 const SKY = 60;
 const LAND_TIME = 1.3;
@@ -23,8 +23,30 @@ const LAND_RADIUS = 5;
 /** Space around its middle that the player is kept out of. */
 const LEG_ROOM = 1.1;
 
-/** The mech that comes at full heat. Nothing available in this district can hurt or lift it: run. */
+/** Hardest it can be hit in a second, however much is thrown at once. */
+const PER_SECOND = 650;
+const KNEEL = 1.7;
+const CALL_EVERY = 4.5;
+/** Pulled off its feet, it flies at least this fast. */
+const THROW_SPEED = 27;
+
+/**
+ * The mech that comes at full heat. Until the last tier nothing can hurt or lift it: run.
+ * After that it can be broken, pulled off its feet in three pulls, and thrown.
+ */
 export class Warden extends Entity {
+  readonly info: BossDef;
+  /** Out of strength, on its knees: the finisher can begin. */
+  broken = false;
+  /** How far the three pulls have got, 0 to 3. */
+  pulled = 0;
+  /** Torn off its feet: from here on it is a very large prop. */
+  loose = false;
+  private free = false;
+  private budget = PER_SECOND;
+  private sink = 0;
+  private jolt = 0;
+  private callTimer = 1;
   private mode: Mode = 'landing';
   private timer = LAND_TIME;
   private stompTimer = 1;
@@ -46,6 +68,8 @@ export class Warden extends Entity {
     private readonly def: WardenDef,
     /** Where it comes down. */
     ground: Vector3,
+    /** Only the last tier of the power tree can hurt it. */
+    private readonly mortal = false,
   ) {
     const half = def.height / 2;
     const at = ground.add(new Vector3(0, half + SKY, 0));
@@ -65,6 +89,7 @@ export class Warden extends Entity {
       motion: PhysicsMotionType.ANIMATED,
     });
     this.look = view;
+    this.info = def;
     this.landing.copyFrom(ground);
     this.at.copyFrom(at);
   }
@@ -78,8 +103,52 @@ export class Warden extends Entity {
     return this.mode === 'walk' || this.mode === 'stomp';
   }
 
-  override damage(): boolean {
+  get open(): boolean {
+    return this.broken;
+  }
+
+  /** Thrown over the side. */
+  get fallen(): boolean {
+    return this.free && this.position.y < -9;
+  }
+
+  override get liftable(): boolean {
+    return this.broken;
+  }
+
+  /** Never fatal: at the end of its strength it goes down on its knees. */
+  override damage(amount: number): boolean {
+    if (!this.mortal || this.broken || this.leaving) return false;
+    const all = !Number.isFinite(amount);
+    const hit = all ? this.health : Math.min(amount, this.def.maxHit, this.budget);
+    if (hit <= 0) return false;
+    if (!all) this.budget -= hit;
+    super.damage(Math.min(hit, this.health - 1));
+    if (this.health > 1) return false;
+    this.broken = true;
+    this.mode = 'broken';
+    this.stride = 0;
     return false;
+  }
+
+  /** One of the three pulls is done. */
+  onPull(): void {
+    this.jolt = 1;
+    if (this.pulled >= 3) this.loose = true;
+  }
+
+  override onGrabbed(): void {
+    if (!this.free) {
+      this.free = true;
+      this.body.setMotionType(PhysicsMotionType.DYNAMIC);
+      this.setRotationLocked(false);
+    }
+    super.onGrabbed();
+  }
+
+  override launch(velocity: Vector3, curve: Vector3, curveTime: number): void {
+    const speed = velocity.length();
+    super.launch(speed > 0 ? velocity.scale(Math.max(1, THROW_SPEED / speed)) : velocity, curve, curveTime);
   }
 
   /** Jump out of the district. */
@@ -90,6 +159,12 @@ export class Warden extends Entity {
 
   think(dt: number, ctx: EnemyContext): void {
     this.timer -= dt;
+    this.budget = Math.min(PER_SECOND, this.budget + PER_SECOND * dt);
+    if (this.free) {
+      this.sink = Math.max(0, this.sink - dt * 2);
+      this.look.pose(this.phase, 0, 0, this.sink);
+      return;
+    }
     const { at, landing, def } = this;
     const half = def.height / 2;
     const player = ctx.player.position;
@@ -110,17 +185,33 @@ export class Warden extends Entity {
       case 'stomp':
         this.lift = clamp(this.lift + dt * 3, 0, 1);
         break;
+      case 'broken':
+        this.kneel(dt, ctx);
+        break;
       default:
         this.walk(dt, ctx, player);
     }
     if (this.mode !== 'stomp') this.lift = Math.max(0, this.lift - dt * 9);
-    if (this.onGround) this.shove(ctx);
-    this.look.pose(this.phase, this.stride, this.lift);
+    if (this.onGround || this.broken) this.shove(ctx);
+    this.look.pose(this.phase, this.stride, this.lift, this.sink);
     this.body.setTargetTransform(at, Quaternion.RotationYawPitchRoll(this.yaw, 0, 0));
   }
 
   protected override tintAmount(): number {
-    return this.mode === 'stomp' ? 0.12 : 0;
+    return Math.max(super.tintAmount() * 0.5, this.mode === 'stomp' ? 0.12 : 0, this.broken && !this.free ? 0.1 : 0);
+  }
+
+  /** Down, but calling for help. Each pull leaves it leaning further. */
+  private kneel(dt: number, ctx: EnemyContext): void {
+    this.sink += (KNEEL - this.sink) * damp(4, dt);
+    this.jolt = Math.max(0, this.jolt - dt * 1.6);
+    const { at, def } = this;
+    const from = new Vector3(at.x, at.y - def.height / 2 + CLEARANCE, at.z);
+    const floor = this.physics.raycast(from, from.add(new Vector3(0, -SKY, 0)), Layer.World);
+    const y = (floor?.point.y ?? 0) + def.height / 2 + this.pulled * 0.35 + this.jolt * 0.5;
+    at.y += (y - at.y) * damp(8, dt);
+    this.callTimer -= dt;
+    if (this.callTimer <= 0) this.callTimer = ctx.call(2, 3) ? CALL_EVERY : 1;
   }
 
   private walk(dt: number, ctx: EnemyContext, player: Vector3): void {

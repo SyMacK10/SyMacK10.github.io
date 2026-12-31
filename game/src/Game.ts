@@ -3,18 +3,25 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { AbilitySlots, type AbilityContext } from './abilities/Ability';
+import { BurstAbility } from './abilities/BurstAbility';
 import { GrabAbility } from './abilities/GrabAbility';
+import { HoverAbility } from './abilities/HoverAbility';
+import { SingularityAbility } from './abilities/SingularityAbility';
 import { findNearestToReticle } from './abilities/targeting';
 import { Cast } from './assets/Cast';
 import type { Pack } from './assets/Pack';
 import { CameraRig } from './camera/CameraRig';
+import { Beams } from './combat/Beams';
 import { Blasts } from './combat/Blasts';
+import { Fields } from './combat/Fields';
 import { Telegraphs } from './combat/Telegraphs';
 import { EventBus, type GameEvents } from './core/events';
 import { clamp, vec3, wrapAngle } from './core/math';
 import { seeded } from './core/random';
 import type { Tuning } from './core/tuning';
-import { DISTRICT_1, ENEMIES, PLAYER, PROPS } from './data';
+import { DISTRICTS, ENEMIES, PLAYER, POWERS, PROPS, type Theme } from './data';
+import { Boss } from './entities/Boss';
+import { Cargo } from './entities/Cargo';
 import { createProp, propBounds } from './entities/createProp';
 import { Enemy } from './entities/Enemy';
 import { EnemyDirector, STRESS_PROPS } from './entities/EnemyDirector';
@@ -24,6 +31,7 @@ import { ViewFactory } from './entities/EntityView';
 import { Player } from './entities/Player';
 import { Projectiles } from './entities/Projectiles';
 import { Shield } from './entities/Shield';
+import { Warden } from './entities/Warden';
 import { Feel } from './feel/Feel';
 import { ASSIST_CONE, applyAimAssist, type AssistTarget } from './input/aimAssist';
 import { InputManager } from './input/InputManager';
@@ -31,8 +39,9 @@ import { Modifiers } from './modifiers/Modifiers';
 import { ImpactSystem } from './physics/ImpactSystem';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Materials } from './render/Materials';
+import { Profile } from './run/Profile';
 import { Run } from './run/Run';
-import { layOutDistrict } from './world/District';
+import { layOutDistrict, type DistrictLayout } from './world/District';
 import { FlowField } from './world/FlowField';
 import { Level, SceneryModels } from './world/Level';
 import type { LevelDef } from './world/LevelDef';
@@ -44,6 +53,12 @@ const MAX_FRAME = 0.08;
 const ASSIST_RANGE = 40;
 /** The world slows as a run ends. */
 const END_SPEED = 0.45;
+/** Props that fall off the edge of the world are gone. */
+const ABYSS = -12;
+/** Height of hanging cargo, and of the hook above it. */
+const CARGO_HEIGHT = 5.4;
+const HOOK_HEIGHT = 7.2;
+const BEAM_HEIGHT = 8.8;
 
 export interface GameOptions {
   pack: Pack;
@@ -53,6 +68,8 @@ export interface GameOptions {
   room?: LevelDef;
   /** Fixes the layout and the draws of the first run. */
   seed?: number;
+  /** Progress that outlasts a run. With it come the scenes before a run and the lab after; without, runs just repeat. */
+  profile?: Profile;
 }
 
 /** The whole simulation. Knows nothing about the DOM, so tests run it headless. */
@@ -70,10 +87,18 @@ export class Game {
   readonly projectiles: Projectiles;
   readonly blasts: Blasts;
   readonly telegraphs: Telegraphs;
+  readonly beams: Beams;
+  readonly fields: Fields;
+  readonly profile: Profile;
   readonly abilities = new AbilitySlots();
   readonly grab: GrabAbility;
+  readonly burst: BurstAbility;
+  readonly hover: HoverAbility;
+  readonly singularity: SingularityAbility;
   readonly modifiers: Modifiers;
   level: Level;
+  /** How far up the power tree, from 1. */
+  tier = 1;
   /** Null in a test room. */
   run: Run | null = null;
   paused = false;
@@ -88,9 +113,9 @@ export class Game {
   private readonly impacts: ImpactSystem;
   private readonly feel: Feel;
   private readonly idle = new InputManager([]);
-  private makeRun: (() => Run) | null = null;
+  private layout: DistrictLayout | null = null;
+  private random = seeded(1);
   private seed: number;
-  private wardenSeen = false;
 
   constructor(
     readonly scene: Scene,
@@ -100,6 +125,7 @@ export class Game {
     private readonly options: GameOptions,
   ) {
     this.seed = options.seed ?? Math.floor(Math.random() * 2 ** 31);
+    this.profile = options.profile ?? new Profile();
     this.physics = new PhysicsWorld(scene, havok);
     this.materials = new Materials(scene);
     this.views = new ViewFactory(scene, options.pack, options.cast ?? new Cast(options.pack), this.materials);
@@ -107,7 +133,7 @@ export class Game {
     this.surface = new StandardMaterial('surface', scene);
     this.surface.specularColor = Color3.Black();
 
-    const def = this.plan();
+    const def = this.plan(0);
     this.level = this.buildLevel(def);
     this.player = new Player(this.views, this.physics, PLAYER, vec3(def.playerStart));
     this.views.cast.onChange = (model) => {
@@ -115,11 +141,10 @@ export class Game {
     };
     this.camera = new CameraRig(scene, this.physics, PLAYER.camera);
     this.projectiles = new Projectiles(scene, this.physics, (e, amount) => {
-      // Locks are made to stop bullets.
-      if (e.type !== 'lock') this.damage(e, amount);
+      if (!armoured(e)) this.damage(e, amount);
     });
     this.blasts = new Blasts(this.entities, this.events, this.player, (e, amount, velocity) => {
-      const loose = Number.isFinite(e.mass) && e.type !== 'warden' && !(e instanceof Shield && e.carried);
+      const loose = Number.isFinite(e.mass) && !(e instanceof Warden || e instanceof Boss) && !(e instanceof Shield && e.carried);
       if (loose && e.mass < BLAST_TUMBLE) {
         if (e instanceof Enemy) e.tumble();
         e.body.setLinearVelocity(e.velocity().add(velocity));
@@ -127,6 +152,8 @@ export class Game {
       this.damage(e, amount);
     });
     this.telegraphs = new Telegraphs(scene);
+    this.beams = new Beams(scene);
+    this.fields = new Fields(scene);
     this.director = new EnemyDirector(
       this.physics,
       this.views,
@@ -136,6 +163,9 @@ export class Game {
       this.projectiles,
       this.blasts,
       this.telegraphs,
+      this.beams,
+      this.fields,
+      (e, amount) => this.hit(e, amount),
       this.events,
     );
     this.impacts = new ImpactSystem(this.physics, this.entities, this.events, (e, amount, impact) =>
@@ -151,13 +181,44 @@ export class Game {
       physics: this.physics,
       tuning,
       events: this.events,
+      projectiles: this.projectiles,
+      blasts: this.blasts,
+      beams: this.beams,
+      has: (id) => this.modifiers.has(id),
+      spawnProp: (type, position) => this.spawnProp(type, position),
+      hit: (e, amount) => this.hit(e, amount),
       get posts() {
         return game.level.def.posts;
       },
     };
     this.grab = new GrabAbility(context, PLAYER.grab);
-    this.abilities.equip(0, this.grab);
+    this.burst = new BurstAbility(context, this.grab);
+    this.hover = new HoverAbility(context);
+    this.singularity = new SingularityAbility(context);
     this.modifiers = new Modifiers(this);
+    this.setTier(1);
+  }
+
+  /** Every tier adds to those before it. */
+  setTier(tier: number): void {
+    this.tier = clamp(tier, 1, POWERS.length);
+    const { maxLift, hands } = POWERS[this.tier - 1];
+    this.grab.maxLift = maxLift;
+    this.grab.hands = hands;
+    [this.grab, this.burst, this.hover, this.singularity].forEach((ability, i) => {
+      const wanted = i < this.tier ? ability : null;
+      if (this.abilities.get(i) !== wanted) this.abilities.equip(i, wanted);
+    });
+  }
+
+  /** What kind of place this is, for light and sky. */
+  get theme(): Theme {
+    return this.layout?.def.theme ?? 'street';
+  }
+
+  /** Powers do not work where the player is standing. */
+  get suppressed(): boolean {
+    return this.fields.covers(this.player.position);
   }
 
   get flow(): FlowField {
@@ -189,6 +250,7 @@ export class Game {
     if (dt === 0) return;
     if (this.run && this.run.phase !== 'play') {
       this.run.updateMenu(dt);
+      if (this.run.phase === 'wake') for (const entity of this.entities.all) entity.updateView(dt);
       this.input.clearEdges();
       return;
     }
@@ -197,7 +259,7 @@ export class Game {
       // Hit-stop: the world freezes but the view stays live. Edges wait for the next step.
       this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
     } else {
-      const time = this.run?.outcome ? dt * END_SPEED : dt;
+      const time = this.run?.settled ? dt * END_SPEED : dt * this.modifiers.pace;
       const steps = Math.max(1, Math.ceil(time / MAX_STEP));
       for (let i = 0; i < steps; i++) {
         this.step(time / steps);
@@ -215,30 +277,31 @@ export class Game {
   /** Start over: a new run with a new layout, or the same room again. */
   reset(): void {
     this.abilities.cancelAll();
-    if (this.run) {
-      this.wardenSeen ||= this.run.introduced;
-      this.run.dispose();
-      this.run = null;
-    }
+    this.run?.dispose();
+    this.run = null;
+    this.clear();
     this.modifiers.clear();
-    this.director.clear();
-    this.projectiles.clear();
-    this.blasts.clear();
-    this.telegraphs.clear();
-    this.entities.clear();
-    this.feel.clear();
     this.resets++;
     if (!this.options.room) {
+      this.setTier(1);
       this.seed = (this.seed * 48271 + 11) % 2147483647;
-      const def = this.plan();
-      this.level.dispose();
-      this.level = this.buildLevel(def);
-      this.director.flow = this.buildFlow(def);
-      this.onLevel?.(this.level);
+      this.load(this.plan(0));
     }
     this.player.reset(vec3(this.level.def.playerStart));
     this.camera.reset();
     this.populate();
+  }
+
+  /** On to another district, keeping everything the run has gathered. */
+  travel(district: number): void {
+    if (!this.run) return;
+    this.abilities.cancelAll();
+    this.clear();
+    this.modifiers.refresh();
+    this.load(this.plan(district));
+    this.player.reset(vec3(this.level.def.playerStart));
+    this.camera.reset();
+    this.populate(district);
   }
 
   spawnProp(type: string, position: Vector3, yaw = 0): Entity {
@@ -273,14 +336,36 @@ export class Game {
     this.damage(entity, Infinity);
   }
 
-  /** Decide what the next level looks like, and how to start a run in it. */
-  private plan(): LevelDef {
+  hit(entity: Entity, amount: number): void {
+    if (!entity.disposed) this.damage(entity, amount);
+  }
+
+  /** Decide what the next level looks like. */
+  private plan(district: number): LevelDef {
     const { room, pack } = this.options;
     if (room) return room;
-    const random = seeded(this.seed);
-    const layout = layOutDistrict(DISTRICT_1, pack, random);
-    this.makeRun = () => new Run(this, layout, random, !this.wardenSeen);
-    return layout.level;
+    if (district === 0) this.random = seeded(this.seed);
+    this.layout = layOutDistrict(DISTRICTS[district], pack, this.random);
+    return this.layout.level;
+  }
+
+  /** Everything that moves goes; the run and its picks stay. */
+  private clear(): void {
+    this.director.clear();
+    this.projectiles.clear();
+    this.blasts.clear();
+    this.telegraphs.clear();
+    this.fields.clear();
+    this.beams.clear();
+    this.entities.clear();
+    this.feel.clear();
+  }
+
+  private load(def: LevelDef): void {
+    this.level.dispose();
+    this.level = this.buildLevel(def);
+    this.director.flow = this.buildFlow(def);
+    this.onLevel?.(this.level);
   }
 
   private buildLevel(def: LevelDef): Level {
@@ -292,29 +377,58 @@ export class Game {
     return new FlowField(this.level.solids, def.bounds, radius + 0.05, height);
   }
 
-  private populate(): void {
-    for (const p of this.level.def.props) this.spawnProp(p.type, vec3(p.pos), p.yaw);
-    this.run = this.makeRun?.() ?? null;
-    this.run?.start();
-    this.camera.update(1, this.player, this.tuning.get('cameraDistance'));
+  private populate(district = 0): void {
+    const { def } = this.level;
+    const { profile, player } = this;
+    player.upgrade(profile.level('health') * HEALTH_STEP, 1 + profile.level('dodge'), profile.level('mend') * MEND_STEP);
+    player.heal(Infinity);
+    for (const p of def.props) this.spawnProp(p.type, vec3(p.pos), p.yaw);
+    for (const [x, z, yaw] of def.hoists ?? []) this.hang(x, z, yaw);
+    this.director.dropHeight = Math.min(DROP_HEIGHT, def.ceiling - 1.6);
+    if (this.layout) {
+      this.run ??= new Run(this, this.random, this.options.profile !== undefined);
+      this.run.arrive(this.layout, district);
+    }
+    this.camera.update(1, player, this.tuning.get('cameraDistance'));
+    // Let everyone find their feet before they are looked at.
+    if (this.run?.phase === 'wake') {
+      for (let i = 0; i < SETTLE_STEPS; i++) {
+        this.physics.step(1 / 60);
+        for (const entity of this.entities.all) entity.update(1 / 60);
+      }
+    }
+  }
+
+  private hang(x: number, z: number, yaw: number): void {
+    const cargo = this.entities.add(new Cargo(this.physics, this.views, new Vector3(x, CARGO_HEIGHT, z), yaw));
+    const hook = this.spawnProp('hook', new Vector3(x, HOOK_HEIGHT, z));
+    const cable = this.views.prop('cable', { model: 'cable' }, new Vector3(x, (HOOK_HEIGHT + BEAM_HEIGHT) / 2, z));
+    cable.mesh.scaling.y = BEAM_HEIGHT - HOOK_HEIGHT;
+    cargo.hangFrom(hook, cable);
   }
 
   private step(dt: number): void {
     // A finished run plays itself out without the player.
-    const input = this.run?.outcome ? this.idle : this.input;
+    const input = this.run?.settled ? this.idle : this.input;
+    this.beams.begin();
     this.modifiers.update(dt);
-    this.player.update(dt, input, this.camera.yaw);
+    this.player.update(dt, input, this.camera.yaw, this.camera.pitch);
     this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
-    this.abilities.update(dt, input);
+    this.fields.update(dt);
+    this.abilities.update(dt, input, this.suppressed);
     this.run?.update(dt);
     this.director.update(dt);
-    for (const entity of this.entities.all) entity.update(dt);
+    for (const entity of [...this.entities.all]) {
+      entity.update(dt);
+      if (entity.kind === 'prop' && entity.position.y < ABYSS && !entity.held) this.entities.remove(entity);
+    }
     this.impacts.beforeStep();
     this.physics.step(dt);
     this.impacts.afterStep();
     this.projectiles.update(dt, this.player);
     this.telegraphs.update(dt);
     this.blasts.update(dt);
+    this.beams.end();
   }
 
   private onImpact(e: Entity, amount: number, impulse: number, other: Entity | undefined): void {
@@ -328,7 +442,7 @@ export class Game {
       if (ranInto(e, other)) return;
     }
     if (e instanceof Shield && other) e.takeBlow(impulse, other.position);
-    if (e.type === 'lock' && !other?.thrown) return;
+    if ((armoured(e) || e instanceof Warden) && !other?.thrown) return;
     this.damage(e, amount);
   }
 
@@ -346,7 +460,7 @@ export class Game {
 
   private applyLook(dt: number): void {
     const { look, move } = this.input;
-    if (this.run?.outcome) {
+    if (this.run?.settled) {
       this.camera.look(0, 0, dt);
       return;
     }
@@ -366,7 +480,7 @@ export class Game {
       (e) =>
         e.alive &&
         !e.held &&
-        ((e.kind === 'enemy' && e.type !== 'warden') || (grab.held ? e.type === 'lock' : grab.canLift(e))),
+        (e.kind === 'enemy' || (grab.held ? armoured(e) : grab.canLift(e))),
     );
     const hit = findNearestToReticle(
       candidates,
@@ -389,6 +503,16 @@ export class Game {
   }
 }
 
+/** What each level of a lab upgrade is worth. */
+const HEALTH_STEP = 15;
+const MEND_STEP = 0.25;
+/** Reinforcements appear at roof height, where there is a sky. */
+const DROP_HEIGHT = 15;
+const SETTLE_STEPS = 12;
+
+/** Locks and hooks are made to stop bullets, and do not mind being bumped into. */
+const armoured = (e: Entity): boolean => PROPS[e.type]?.armoured ?? false;
+
 /** Blasts throw anything lighter than this off its feet. */
 const BLAST_TUMBLE = 250;
 /** The player takes a share of what enemies do. */
@@ -399,9 +523,10 @@ const STRESS_ENEMIES = ['agent', 'agent', 'drone', 'agent', 'riot'];
 function ranInto(e: Enemy, other: Entity | undefined): boolean {
   if (e.state !== 'stand') return false;
   if (!other) return true;
-  if (other.kind !== 'prop' || other.thrown) return false;
-  // A boss ploughs through furniture, and what it kicked may come back at it.
-  return e.def.boss !== undefined || other.lastVelocity.lengthSquared() < e.lastVelocity.lengthSquared();
+  if (other.thrown) return false;
+  // A boss ploughs through furniture and its own people, and what it kicked may come back at it.
+  if (e.def.boss) return true;
+  return other.kind === 'prop' && other.lastVelocity.lengthSquared() < e.lastVelocity.lengthSquared();
 }
 
 function blastOf(entity: Entity): { radius: number; damage: number } | undefined {

@@ -65,10 +65,10 @@ export class WardenView implements BodyView {
     this.pose(0, 0, 0);
   }
 
-  /** `phase` runs through one stride per turn; `stride` is 0 standing, 1 walking; `lift` raises the right foot. */
-  pose(phase: number, stride: number, lift: number): void {
+  /** `phase` runs through one stride per turn; `stride` is 0 standing, 1 walking; `lift` raises the right foot; `sink` bends both knees. */
+  pose(phase: number, stride: number, lift: number, sink = 0): void {
     const bob = Math.abs(Math.sin(phase)) * 0.22 * stride;
-    this.torso.position.y = HIP_HEIGHT - this.half - 0.15 + bob;
+    this.torso.position.y = HIP_HEIGHT - this.half - 0.15 + bob - sink;
     this.torso.rotation.z = Math.sin(phase) * 0.04 * stride;
     for (const { hip, knee, side } of this.legs) {
       const p = phase + (side > 0 ? 0 : Math.PI);

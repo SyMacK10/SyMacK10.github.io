@@ -116,6 +116,11 @@ export class Entity {
     return false;
   }
 
+  /** Whether anyone could lift it right now, given the strength. */
+  get liftable(): boolean {
+    return true;
+  }
+
   get alive(): boolean {
     return !this.disposed && this.health > 0;
   }

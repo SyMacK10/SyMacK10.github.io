@@ -29,7 +29,7 @@
     "shootRange": 40, "shotSpeed": 21, "shotDamage": 7, "shotSpread": 0.05,
     "knockdownSpeed": 1000, "recoverDelay": 1, "corpseTime": 30, "heat": 0,
     "boss": {
-      "name": "Riot Captain",
+      "name": "Riot Captain", "hint": "His shield stops everything from the front. Make him charge into a wall.",
       "staggerTime": 3.6, "guardTime": 9, "maxHit": 230,
       "chargeSpeed": 17, "chargeWindup": 0.9, "chargeTime": 1.5, "chargeDamage": 26,
       "slamRadius": 5.5, "slamWindup": 0.95, "slamDamage": 22,
@@ -37,9 +37,49 @@
       "rest": 1.1, "callEvery": 15, "callCount": 2, "callBelow": 3
     }
   },
+  "marksman": {
+    "brain": "marksman", "model": "marksman", "scale": 1,
+    "weight": 75, "health": 80, "radius": 0.4, "height": 1.8, "friction": 0.5, "restitution": 0.1,
+    "moveSpeed": 3.6, "acceleration": 24, "turnSpeed": 6, "preferredRange": 24,
+    "shootRange": 60, "shotCooldown": 3, "shotWindup": 1.6, "shotDamage": 30,
+    "knockdownSpeed": 4, "recoverDelay": 0.8, "corpseTime": 2.5, "heat": 2, "clings": true
+  },
+  "suppressor": {
+    "brain": "suppressor", "model": "suppressor", "scale": 1.05,
+    "weight": 120, "health": 170, "radius": 0.45, "height": 1.9, "friction": 0.5, "restitution": 0.05,
+    "moveSpeed": 3.8, "acceleration": 22, "turnSpeed": 4, "preferredRange": 3,
+    "field": 6, "bashRange": 2.2, "bashWindup": 0.6, "bashDamage": 12, "bashKnock": 9, "bashCooldown": 1.8,
+    "knockdownSpeed": 3, "recoverDelay": 1.4, "corpseTime": 2.5, "heat": 3
+  },
+  "controller": {
+    "brain": "controller", "model": "controller", "scale": 1.3,
+    "weight": 240, "health": 1200, "radius": 0.6, "height": 2.35, "friction": 0.5, "restitution": 0,
+    "moveSpeed": 4.5, "acceleration": 9, "turnSpeed": 4, "preferredRange": 13, "hover": 4.6,
+    "knockdownSpeed": 1000, "recoverDelay": 1, "corpseTime": 30, "heat": 0,
+    "boss": {
+      "name": "Drone Controller", "hint": "The drones keep the shield up. Bring them all down and the Controller falls.",
+      "maxHit": 220, "links": 4, "linksMore": 1, "downTime": 8.5, "shielded": 0.06,
+      "bombEvery": 3.4, "bombCount": 3, "bombGap": 0.35, "bombRadius": 3.2, "bombWindup": 1.05, "bombDamage": 18
+    }
+  },
+  "commander": {
+    "brain": "commander", "model": "commander", "scale": 1.4,
+    "weight": 460, "health": 2400, "radius": 0.64, "height": 2.5, "friction": 0.5, "restitution": 0,
+    "moveSpeed": 4, "acceleration": 18, "turnSpeed": 3, "preferredRange": 4, "field": 8,
+    "knockdownSpeed": 1000, "recoverDelay": 1, "corpseTime": 30, "heat": 0,
+    "boss": {
+      "name": "Suppressor Commander", "hint": "Your powers die near him. Stay outside the field, or drop the hanging cargo on him.",
+      "maxHit": 260, "guard": 0.4, "strain": 420, "hotTime": 6.5, "hotDamage": 1.5,
+      "pulseRadius": 11, "pulseWindup": 1.15, "pulseDamage": 24,
+      "shells": 4, "shellGap": 0.4, "shellRadius": 3, "shellWindup": 1.1, "shellDamage": 20,
+      "rest": 1.2, "callEvery": 14, "callCount": 2, "callBelow": 4
+    }
+  },
   "warden": {
+    "name": "The Warden", "maxHit": 260,
+    "hint": "It can be hurt now. Throw everything you have at it.",
     "brain": "warden", "model": "warden_body", "scale": 1,
-    "weight": 9000, "health": 1, "radius": 1.6, "height": 7, "friction": 0.8, "restitution": 0,
+    "weight": 9000, "health": 4200, "radius": 1.6, "height": 7, "friction": 0.8, "restitution": 0,
     "moveSpeed": 4.6, "acceleration": 6, "turnSpeed": 1.6, "preferredRange": 5,
     "stompRadius": 4.6, "stompWindup": 0.9, "stompDamage": 34, "stompCooldown": 2.4,
     "mortarRadius": 3.2, "mortarWindup": 1.15, "mortarDamage": 26, "mortarCooldown": 3.2,

@@ -12,6 +12,16 @@ const SNAP_DROP = 0.45;
 /** After being knocked back, steering is weak for this long. */
 const STAGGER_TIME = 0.3;
 
+const FALL_DEPTH = -7;
+const SAFE_MARGIN = 2.2;
+const FALL_DAMAGE = 20;
+
+/** Up with the jump button, or where the view points when moving. */
+function wishFlight(input: InputManager, pitch: number): number {
+  const up = input.isHeld('jump') ? 1 : 0;
+  return Math.max(-1, Math.min(1, up + input.move.y * Math.sin(pitch)));
+}
+
 /** Kinematic capsule: precise control, but it still shoves dynamic bodies. */
 export class Player {
   readonly look: PlayerLook;
@@ -21,6 +31,14 @@ export class Player {
   yaw = 0;
   /** Set by whichever ability has its hands full. */
   carrying = false;
+  /** Set by the hover ability: 1 while climbing, 0 while holding height, null when not hovering. */
+  hover: number | null = null;
+  /** Free flight, wherever the view points. */
+  flying = false;
+  /** A dodge in the air also lifts. */
+  airLift = false;
+  /** Asked when a hit would be the last. True means it was not. */
+  onFatal: (() => boolean) | undefined;
   /** Multiplies run speed. */
   boost = 1;
   /** Fastest fall allowed. */
@@ -35,6 +53,10 @@ export class Player {
   private canSnap = false;
   private dodgeTimer = 0;
   private dodgeCooldown = 0;
+  /** Dodges left before a pause for breath. */
+  private dodges = 1;
+  private breath = 0;
+  private upgrades = { health: 0, dodges: 1, mend: 0 };
   private stagger = 0;
   private unhurt = 0;
   private readonly safe = Vector3.Zero();
@@ -75,7 +97,16 @@ export class Player {
   }
 
   get maxHealth(): number {
-    return this.def.health;
+    return this.def.health + this.upgrades.health;
+  }
+
+  get maxDodges(): number {
+    return this.upgrades.dodges;
+  }
+
+  /** What the lab has made of this body. Takes effect at the next reset. */
+  upgrade(health: number, dodges: number, mend: number): void {
+    this.upgrades = { health, dodges, mend };
   }
 
   get radius(): number {
@@ -93,12 +124,17 @@ export class Player {
   /** Take a hit, and with it a push. Dodging avoids both. */
   hurt(amount: number, push?: Vector3): void {
     if (this.dodging || !this.alive) return;
-    this.health = Math.max(0, this.health - amount);
+    this.lose(amount);
     if (push) {
       this.shove.addInPlace(push);
       this.stagger = STAGGER_TIME;
     }
     this.unhurt = 0;
+  }
+
+  private lose(amount: number): void {
+    this.health = Math.max(0, this.health - amount);
+    if (this.health === 0 && this.onFatal?.()) this.health = 1;
   }
 
   /** Push aside without hurting. */
@@ -117,9 +153,13 @@ export class Player {
     this.carrying = false;
     this.boost = 1;
     this.maxFall = Infinity;
+    this.hover = null;
+    this.flying = false;
+    this.airLift = false;
     this.stagger = 0;
     this.shove.setAll(0);
-    this.health = this.def.health;
+    this.dodges = this.maxDodges;
+    this.health = this.maxHealth;
     this.velocity.setAll(0);
     this.controller.setVelocity(this.velocity);
     this.controller.setPosition(this.start);
@@ -134,7 +174,7 @@ export class Player {
     this.syncMesh();
   }
 
-  update(dt: number, input: InputManager, yaw: number): void {
+  update(dt: number, input: InputManager, yaw: number, pitch = 0): void {
     const def = this.def;
     this.yaw = yaw;
     const sin = Math.sin(yaw);
@@ -149,14 +189,25 @@ export class Player {
     this.coyote = this.grounded ? def.coyoteTime : this.coyote - dt;
     this.jumpBuffer = input.pressed('jump') ? def.jumpBuffer : this.jumpBuffer - dt;
     this.dodgeCooldown -= dt;
+    if (this.dodges < this.maxDodges) {
+      this.breath -= dt;
+      if (this.breath <= 0) {
+        this.dodges++;
+        this.breath = def.dodgeCooldown;
+      }
+    }
 
     const v = this.velocity.copyFrom(this.controller.getVelocity());
     const ground = support.averageSurfaceVelocity;
     if (this.grounded) v.subtractInPlace(ground);
 
-    if (input.pressed('dodge') && this.dodgeCooldown <= 0) {
+    let lift = false;
+    if (input.pressed('dodge') && this.dodgeCooldown <= 0 && this.dodges > 0) {
       this.dodgeTimer = def.dodgeTime;
-      this.dodgeCooldown = def.dodgeCooldown;
+      this.dodgeCooldown = def.dodgeGap;
+      this.dodges--;
+      this.breath = def.dodgeCooldown;
+      lift = this.airLift && !this.grounded;
       const length = Math.hypot(wishX, wishZ);
       // With no direction held, hop back out of trouble.
       if (length > 0.1) this.dodgeDirection.set(wishX / length, 0, wishZ / length);
@@ -181,7 +232,23 @@ export class Player {
       v.z += dz * k;
     }
 
-    if (this.grounded) {
+    if (this.flying) {
+      const climb = wishFlight(input, pitch) * def.flySpeed;
+      if (this.dodgeTimer <= 0) {
+        const flat = def.flySpeed * (input.move.y > 0 ? Math.cos(pitch) : 1);
+        const k = 1 - Math.exp(-6 * dt);
+        v.x += (wishX * flat - v.x) * k;
+        v.z += (wishZ * flat - v.z) * k;
+      }
+      v.y += (climb - v.y) * (1 - Math.exp(-7 * dt));
+      this.grounded = false;
+      this.canSnap = false;
+      this.jumpBuffer = 0;
+    } else if (this.hover !== null && !this.grounded) {
+      const want = this.hover * def.hoverRise;
+      v.y += (want - v.y) * (1 - Math.exp(-9 * dt));
+      this.canSnap = false;
+    } else if (this.grounded) {
       // Follow the slope, so running downhill does not turn into a series of hops.
       const n = support.averageSurfaceNormal;
       v.y = n.y > 0.1 ? -(v.x * n.x + v.z * n.z) / n.y : 0;
@@ -206,6 +273,11 @@ export class Player {
       this.canSnap = false;
     }
 
+    if (lift) {
+      v.y = def.jumpSpeed;
+      this.canSnap = false;
+    }
+
     if (this.shove.lengthSquared() > 0) {
       v.addInPlace(this.shove);
       if (this.shove.y > 2) {
@@ -219,8 +291,8 @@ export class Player {
     this.controller.integrate(dt, support, this.gravity);
     this.velocity.copyFrom(this.controller.getVelocity());
     // Squeezed out of the world: back to the last solid ground.
-    if (this.position.y < -4) this.teleport(this.safe);
-    else if (this.grounded && this.position.y > 0) this.safe.copyFrom(this.position);
+    if (this.position.y < FALL_DEPTH) this.climbBack();
+    else if (this.grounded && this.position.y > 0 && this.surrounded()) this.safe.copyFrom(this.position);
     this.recover(dt);
     this.syncMesh();
     this.look.advance(dt);
@@ -237,11 +309,26 @@ export class Player {
     this.look.update({ vx: velocity.x, vz: velocity.z, yaw, grounded, dodge, carrying, down: !this.alive });
   }
 
+  /** Over the edge: it costs health, but the way back is short. */
+  /** Solid ground on every side: a place to come back to without falling straight off again. */
+  private surrounded(): boolean {
+    return [0, 1, 2, 3].every((i) => {
+      const from = this.position.add(new Vector3([1, -1, 0, 0][i], 0, [0, 0, 1, -1][i]).scaleInPlace(SAFE_MARGIN));
+      return this.physics.raycast(from, from.add(new Vector3(0, -this.halfHeight - 1, 0)), Layer.World) !== null;
+    });
+  }
+
+  private climbBack(): void {
+    this.lose(FALL_DAMAGE);
+    this.unhurt = 0;
+    this.teleport(this.safe);
+  }
+
   /** Out of trouble for a while: get back up to half, never beyond. */
   private recover(dt: number): void {
     this.unhurt += dt;
     const { regenDelay, regenRate, regenTo } = this.def;
-    const cap = this.maxHealth * regenTo;
+    const cap = this.maxHealth * (regenTo + this.upgrades.mend);
     if (this.alive && this.unhurt > regenDelay && this.health < cap) {
       this.health = Math.min(cap, this.health + regenRate * dt);
     }

@@ -1,18 +1,26 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { draw, pickWeighted, type Random } from '../core/random';
-import { DISTRICT_1, HEAT, MODIFIERS, WARDEN } from '../data';
-import { Captain } from '../entities/Captain';
+import { DISTRICTS, HEAT, MODIFIERS, POWERS, STORY, WARDEN } from '../data';
+import { Boss } from '../entities/Boss';
 import { Enemy } from '../entities/Enemy';
 import type { Entity } from '../entities/Entity';
 import { Warden } from '../entities/Warden';
 import type { Game } from '../Game';
 import type { DistrictLayout, Segment } from '../world/District';
 import { Gate } from '../world/Gate';
+import { MEMORY, Strikes } from '../world/Strikes';
+import { Trains } from '../world/Trains';
 import { Heat } from './Heat';
+import { Lab } from './Lab';
 import { PickMenu } from './PickMenu';
+import { WakeScene } from './WakeScene';
 
-export type Phase = 'play' | 'pick' | 'over';
-export type Outcome = 'captured' | 'cleared';
+/**
+ * `wake`: the scene at the start of the day. `pick`: choosing a modifier. `tier`: a boss is down and
+ * the power grows. `over`: the result. `lab`: spending fragments before the next day.
+ */
+export type Phase = 'wake' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
+export type Outcome = 'captured' | 'escaped';
 
 export interface Banner {
   title: string;
@@ -25,47 +33,68 @@ export interface RunStats {
   time: number;
   kills: number;
   heat: number;
+  fragments: number;
 }
 
 const PICK_HEAL = 35;
-/** After the boss falls, or the player does, how long the world keeps moving. */
-const END_DELAY: Record<Outcome, number> = { cleared: 2.4, captured: 1.5 };
-/** Presses made in the last moments of play should not dismiss the result. */
-const RESULT_GUARD = 0.6;
+/** After a boss falls, or the player does, how long the world keeps moving. */
+const WIND_DOWN = { boss: 1.6, captured: 1.5, escaped: 3 };
+/** Presses made in the last moments of play should not dismiss a screen. */
+const SCREEN_GUARD = 0.6;
 const WARDEN_VISIT = 7;
 const PASSED = 1.6;
+const FRAGMENTS = { block: 5, boss: 25, escape: 80 };
+/** Above this heat every takedown is worth twice as much. */
+const HOT = 60;
+const RECALL = 3;
+const SUPPRESSORS = 2;
+/** Set once the Warden has shown itself, so that it need not be introduced again. */
+const WARDEN_SEEN = 'warden';
 
-/** One attempt at the district: gates, picks, heat, reinforcements, the boss, and how it ended. */
+/** One day: up to four districts, each with gates, picks, heat, reinforcements and a boss, and how it ended. */
 export class Run {
   phase: Phase = 'play';
   outcome: Outcome | null = null;
+  /** Which district, and which of its blocks. */
+  district = 0;
   stage = 0;
-  readonly heat = new Heat();
-  readonly gates: Gate[] = [];
+  layout!: DistrictLayout;
+  heat!: Heat;
+  gates: Gate[] = [];
   readonly menu = new PickMenu();
+  readonly lab: Lab;
+  wake: WakeScene | null = null;
   banner: Banner = { title: '', text: '', id: 0 };
   time = 0;
   kills = 0;
-  captain: Captain | null = null;
+  fragments = 0;
+  boss: Boss | Warden | null = null;
   warden: Warden | null = null;
+  trains: Trains | null = null;
+  strikes: Strikes | null = null;
 
   private spawnTimer = HEAT.spawnInterval[0];
-  private endTimer = 0;
+  /** The boss is down, or the run is over: seconds until the next screen. */
+  private winding = 0;
   private guard = 0;
   private visit = 0;
+  private introduce: boolean;
+  private reminded = false;
   private readonly off: () => void;
 
   constructor(
     private readonly game: Game,
-    readonly layout: DistrictLayout,
     private readonly random: Random,
-    /** The Warden shows itself once per sitting, on the way into the second block. */
-    private introduce: boolean,
+    /** Scenes before and a lab after. Without them one run follows straight after another. */
+    private readonly loop: boolean,
   ) {
-    const { events, director } = game;
+    const { events, director, profile } = game;
     this.off = events.on('death', ({ kind, entity }) => this.onDeath(kind, entity));
     director.onCall = (count, below) => this.call(count, below);
     director.barriers = () => this.gates.filter((g) => !g.open).map((g) => g.box);
+    this.introduce = !profile.knows(WARDEN_SEEN);
+    this.menu.rerolls = profile.level('reroll');
+    this.lab = new Lab(profile);
   }
 
   get segment(): Segment {
@@ -77,72 +106,123 @@ export class Run {
     return this.gates[this.stage];
   }
 
-  get introduced(): boolean {
-    return !this.introduce;
+  /** Nothing the player does matters any more, for now. */
+  get settled(): boolean {
+    return this.winding > 0 || this.outcome !== null;
+  }
+
+  get last(): boolean {
+    return this.district === DISTRICTS.length - 1;
   }
 
   get stats(): RunStats {
-    return { time: this.time, kills: this.kills, heat: this.heat.value };
+    return { time: this.time, kills: this.kills, heat: this.heat.value, fragments: this.fragments };
   }
 
   get objective(): string {
-    if (this.segment.boss) return this.captain?.alive ? 'Defeat the Riot Captain' : '';
+    if (this.settled) return '';
+    const { boss } = this;
+    if (this.segment.boss) {
+      if (boss instanceof Warden && boss.broken) return boss.loose ? 'Throw it off the bridge' : 'Hold grab to tear it loose';
+      return boss?.alive ? `Defeat the ${boss.info.name.replace(/^The /, '')}` : '';
+    }
     const left = this.gate?.locksLeft ?? 0;
     if (left === 0) return 'Get through the gate';
     return `Break the gate locks: ${2 - left} of 2`;
   }
 
-  start(): void {
+  /** What the tier screen is about. */
+  get reward(): { power: (typeof POWERS)[number]; log: string[] } {
+    return { power: POWERS[this.game.tier - 1], log: STORY.logs[this.district] ?? [] };
+  }
+
+  /** Set up in a new district, whose level and props are already there. */
+  arrive(layout: DistrictLayout, district: number): void {
+    this.leave();
     const { game } = this;
-    for (const s of this.layout.segments) {
+    this.layout = layout;
+    this.district = district;
+    this.stage = 0;
+    this.heat = new Heat(layout.def.active);
+    this.phase = 'play';
+    for (const s of layout.segments) {
       if (s.boss) continue;
       const gate = new Gate(game.scene, s.gateZ, game.surface);
       for (const [x, y, z] of s.locks) gate.locks.push(game.spawnProp('lock', new Vector3(x, y, z)));
       this.gates.push(gate);
     }
+    const { trains } = layout.def;
+    if (trains) this.trains = new Trains(game, trains, layout.level.bounds.maxZ);
     this.enter();
-    this.announce(this.segment.block.name, 'Throw something heavy at the red locks to open the gate');
+    this.announce(district === 0 ? this.segment.block.name : layout.def.name, layout.def.arrival);
+    if (district === 0 && this.loop) {
+      this.wake = new WakeScene(game, game.profile.scene);
+      this.phase = 'wake';
+    }
   }
 
   update(dt: number): void {
     const { game } = this;
-    if (this.outcome) {
-      this.endTimer -= dt;
-      if (this.endTimer <= 0 && this.phase === 'play') {
-        this.phase = 'over';
-        this.guard = RESULT_GUARD;
-      }
-    } else {
+    if (this.winding > 0) {
+      this.winding -= dt;
+      if (this.winding <= 0) this.showResult();
+    } else if (!this.outcome) {
       this.time += dt;
       if (!this.segment.boss) {
         this.heat.tick(dt);
         this.reinforce(dt);
       }
+      this.strikes?.update(dt);
       this.huntWithWarden(dt);
       this.checkGate();
       if (!game.player.alive) this.end('captured');
     }
+    this.trains?.update(dt);
     for (const gate of this.gates) gate.update(dt);
-    if (this.warden) {
-      this.warden.think(dt, game.director);
-      if (this.warden.gone) this.dismissWarden();
+    const { warden } = this;
+    if (warden) {
+      warden.think(dt, game.director);
+      if (warden === this.boss) {
+        if (warden.fallen && !this.outcome) this.end('escaped');
+      } else {
+        // The one that hunts gives up once it has been beaten down.
+        if (warden.broken) warden.leave();
+        if (warden.gone) this.dismissWarden();
+      }
     }
   }
 
-  /** Runs instead of the simulation while a menu is up. */
+  /** Runs instead of the simulation while a scene or menu is up. */
   updateMenu(dt: number): void {
     const { input } = this.game;
-    if (this.phase === 'over') {
-      this.guard -= dt;
-      if (this.guard <= 0 && input.pressed('confirm')) this.game.reset();
-      return;
+    this.guard -= dt;
+    const confirmed = this.guard <= 0 && input.pressed('confirm');
+    switch (this.phase) {
+      case 'wake':
+        if (!this.wake?.update(dt)) return;
+        this.wake = null;
+        this.game.profile.sceneSeen();
+        this.phase = 'play';
+        this.game.camera.reset();
+        break;
+      case 'pick':
+        this.updatePick(dt);
+        break;
+      case 'tier':
+        if (confirmed) this.game.travel(this.district + 1);
+        break;
+      case 'over':
+        if (!confirmed) return;
+        if (!this.loop) {
+          this.game.reset();
+          return;
+        }
+        this.phase = 'lab';
+        this.lab.open();
+        break;
+      default:
+        if (this.lab.update(dt, input)) this.game.reset();
     }
-    const pick = this.menu.update(dt, input);
-    if (!pick) return;
-    this.game.modifiers.add(pick.id);
-    this.game.player.heal(PICK_HEAL);
-    this.phase = 'play';
-    this.announce(this.segment.block.name, pick.name);
   }
 
   /** Debug and tests: break the current locks as if they had been hit. */
@@ -153,36 +233,64 @@ export class Run {
   callWarden(at?: Vector3): Warden {
     if (this.warden) return this.warden;
     const { game } = this;
-    const p = game.player.position;
-    const ground = at ?? this.openSpot(p, 9, 15);
-    this.warden = game.entities.add(new Warden(game.physics, game.views, WARDEN, ground));
+    const ground = at ?? this.openSpot(game.player.position, 9, 15);
+    this.warden = game.entities.add(new Warden(game.physics, game.views, WARDEN, ground, game.tier >= POWERS.length));
+    game.profile.learn(WARDEN_SEEN);
     return this.warden;
   }
 
   dispose(): void {
     this.off();
-    for (const gate of this.gates) gate.dispose();
+    this.leave();
     this.game.director.onCall = undefined;
     this.game.director.barriers = () => [];
   }
 
+  /** Take down what belongs to the district rather than to the run. */
+  private leave(): void {
+    for (const gate of this.gates) gate.dispose();
+    this.gates = [];
+    this.trains?.dispose();
+    this.trains = this.strikes = this.boss = this.warden = null;
+    this.visit = 0;
+  }
+
   private enter(): void {
     const { segment, game } = this;
-    const waiting = segment.block.enemies.slice(0, DISTRICT_1.waiting[this.stage]);
+    const { block, startZ } = segment;
+    const waiting = block.enemies.slice(0, this.layout.def.waiting[this.stage]);
     for (const [type, x, z, floor = 0] of waiting as [string, number, number, number?][]) {
-      const enemy = game.director.spawn(type, new Vector3(x, floor, segment.startZ + z));
-      if (enemy instanceof Captain) this.captain = enemy;
+      const at = new Vector3(x, floor, startZ + z);
+      if (type === 'warden') {
+        this.dismissWarden();
+        this.boss = this.callWarden(at);
+        continue;
+      }
+      const enemy = game.director.spawn(type, at);
+      if (enemy instanceof Boss) this.boss = enemy;
     }
     this.spawnTimer = this.heat.interval;
+    const foresight = MEMORY + (game.profile.level('recall') > 0 ? RECALL : 0);
+    this.strikes = new Strikes(game, block.id, block.strikes ?? [], startZ, foresight, () => {
+      if (this.reminded) return;
+      this.reminded = true;
+      this.announce('You remember this', 'Violet marks what happened here last time');
+    });
   }
 
   private onDeath(kind: string, entity: Entity | undefined): void {
     if (kind === 'enemy' && entity) {
-      if (!this.outcome) {
+      if (!this.settled) {
         this.kills++;
-        if (entity instanceof Enemy && !this.game.modifiers.has('cool')) this.heat.add(entity.def.heat);
+        // A boss can call for more people for ever; they are worth nothing.
+        if (!this.segment.boss) this.fragments += this.heat.value >= HOT ? 2 : 1;
+        if (entity instanceof Enemy && !this.game.modifiers.has('cool')) this.heat.add(entity.def.heat * (this.layout.def.heatRate ?? 1));
       }
-      if (entity === this.captain) this.end('cleared');
+      if (entity === this.boss && !this.outcome) {
+        this.fragments += FRAGMENTS.boss;
+        this.winding = WIND_DOWN.boss;
+        this.standDown();
+      }
     }
     if (kind === 'prop' && entity && this.gate?.locks.includes(entity)) {
       this.game.events.emit('gate', { point: entity.position.clone() });
@@ -198,25 +306,50 @@ export class Run {
     if (!gate?.open || game.player.position.z < gate.z + PASSED) return;
     gate.open = false;
     this.stage++;
+    this.fragments += FRAGMENTS.block;
     // Whoever was left on the other side is out of the run.
     for (const e of [...game.director.list]) {
       if (!e.held && e.position.z < gate.z) game.director.remove(e);
     }
     this.enter();
-    if (this.segment.boss) {
-      this.announce('Riot Captain', 'His shield stops everything from the front. Make him charge into a wall.');
+    if (this.boss) {
+      this.announce(this.boss.info.name, this.boss.info.hint);
       return;
     }
     if (this.introduce) {
       this.introduce = false;
       this.visit = WARDEN_VISIT;
     }
-    const owned = game.modifiers.list;
-    this.menu.open(draw(MODIFIERS.filter((m) => !owned.includes(m)), 3, this.random));
+    this.offer();
     this.phase = 'pick';
   }
 
+  private offer(): void {
+    const { modifiers, profile, tier } = this.game;
+    const owned = modifiers.list;
+    const pool = MODIFIERS.filter((m) => !owned.includes(m) && profile.unlocked(m.volume) && tier >= (m.tier ?? 1));
+    // Other cards than those just turned down, as long as there are enough.
+    const fresh = pool.filter((m) => !this.menu.options.includes(m));
+    const count = 3 + profile.level('choice');
+    this.menu.open(draw(fresh.length >= count ? fresh : pool, count, this.random));
+    if (this.menu.options.length === 0) this.phase = 'play';
+  }
+
+  private updatePick(dt: number): void {
+    const { game } = this;
+    const pick = this.menu.update(dt, game.input);
+    if (pick === 'reroll') this.offer();
+    else if (pick || this.menu.options.length === 0) {
+      if (pick) game.modifiers.add(pick.id);
+      game.player.heal(PICK_HEAL);
+      this.menu.options = [];
+      this.phase = 'play';
+      this.announce(this.segment.block.name, pick?.name ?? '');
+    }
+  }
+
   private huntWithWarden(dt: number): void {
+    if (this.boss instanceof Warden) return;
     if (this.visit > 0) {
       if (!this.warden) {
         const p = this.game.player.position;
@@ -246,7 +379,8 @@ export class Run {
   }
 
   private call(count: number, below: number): boolean {
-    if (this.outcome || this.game.director.aliveCount - 1 >= below) return false;
+    const others = this.game.director.aliveCount - (this.boss instanceof Warden ? 0 : 1);
+    if (this.settled || others >= below) return false;
     for (let i = 0; i < count; i++) this.dropIn(pickWeighted(this.segment.block.mix, this.random));
     return true;
   }
@@ -257,6 +391,8 @@ export class Run {
       .map(([x, z]) => new Vector3(x + (this.random() - 0.5) * 2, 0, this.segment.startZ + z))
       .filter((p) => director.isClear(p));
     if (spots.length === 0) return;
+    // Overlapping fields would leave nowhere to fight from.
+    if (type === 'suppressor' && [...director.list].filter((e) => e.type === type && e.alive).length >= SUPPRESSORS) type = 'agent';
     const far = spots.filter((p) => Vector3.Distance(p, player.position) > HEAT.spawnMinDistance);
     const from = far.length > 0 ? far : spots;
     director.dropIn(type, from[Math.floor(this.random() * from.length)]);
@@ -265,22 +401,45 @@ export class Run {
   /** Open ground between two distances from a point, inside the current block. */
   private openSpot(from: Vector3, min: number, max: number): Vector3 {
     const { startZ, gateZ } = this.segment;
+    const { deck, halfWidth } = this.layout.def;
+    const side = (deck ?? halfWidth) - 4;
     const cells = this.game.flow.freeCells().filter((c) => {
       const d = Math.hypot(c.x - from.x, c.z - from.z);
-      return d >= min && d <= max && c.y < 0.6 && Math.abs(c.x) < 15 && c.z > startZ + 4 && c.z < gateZ - 4;
+      return d >= min && d <= max && c.y < 0.6 && Math.abs(c.x) < side && c.z > startZ + 4 && c.z < gateZ - 4;
     });
     return cells[Math.floor(this.random() * cells.length)] ?? new Vector3(0, 0, (startZ + gateZ) / 2);
+  }
+
+  /** The boss is beaten: everyone else gives up. */
+  private standDown(): void {
+    const { game } = this;
+    game.abilities.cancelAll();
+    for (const e of game.director.list) if (e.alive && e !== this.boss) e.tumble();
+    if (this.warden !== this.boss) this.warden?.leave();
   }
 
   private end(outcome: Outcome): void {
     if (this.outcome) return;
     this.outcome = outcome;
-    this.endTimer = END_DELAY[outcome];
-    this.game.abilities.cancelAll();
-    if (outcome === 'cleared') {
-      for (const e of this.game.director.list) if (e.alive && e !== this.captain) e.tumble();
-      this.warden?.leave();
+    this.winding = WIND_DOWN[outcome];
+    const { profile, abilities } = this.game;
+    if (outcome === 'escaped') {
+      this.fragments += FRAGMENTS.boss + FRAGMENTS.escape;
+      this.standDown();
+    } else abilities.cancelAll();
+    // Banked at once: closing the page on the result must not lose it.
+    profile.earn(this.fragments);
+    profile.finish(outcome === 'escaped');
+  }
+
+  private showResult(): void {
+    this.guard = SCREEN_GUARD;
+    if (this.outcome) {
+      this.phase = 'over';
+      return;
     }
+    this.game.setTier(this.game.tier + 1);
+    this.phase = 'tier';
   }
 
   private announce(title: string, text: string): void {

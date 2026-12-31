@@ -1,5 +1,7 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Enemy, type EnemyContext, type EnemyParts } from './Enemy';
+import type { CaptainStats } from '../data';
+import { Boss } from './Boss';
+import type { EnemyContext, EnemyParts } from './Enemy';
 
 export type CaptainMove = 'advance' | 'chargeWindup' | 'charge' | 'slamWindup' | 'slam' | 'volleyWindup' | 'volley' | 'stagger' | 'rest';
 
@@ -12,9 +14,9 @@ const SLAM_TIME = 0.35;
  * District 1's boss. Its shield covers the front and cannot be pulled loose while it stands firm.
  * A charge into something solid, or enough hits on the shield, staggers it: then the shield comes off.
  */
-export class Captain extends Enemy {
+export class Captain extends Boss {
   move: CaptainMove = 'advance';
-  private readonly boss: NonNullable<EnemyParts['def']['boss']>;
+  private readonly boss: CaptainStats;
   private timer2 = 1.5;
   private armTimer = 0;
   private callTimer = 5;
@@ -26,19 +28,19 @@ export class Captain extends Enemy {
 
   constructor(parts: EnemyParts) {
     super(parts);
-    if (!parts.def.boss) throw new Error(`"${parts.type}" has no boss stats`);
-    this.boss = parts.def.boss;
+    this.boss = parts.def.boss as CaptainStats;
+  }
+
+  get open(): boolean {
+    return this.staggered;
   }
 
   get staggered(): boolean {
     return this.move === 'stagger';
   }
 
-  /** One lucky throw should not end the fight. */
-  override damage(amount: number): boolean {
-    // Infinity is a request to end it outright.
-    if (Number.isFinite(amount)) amount = Math.min(amount * (this.staggered ? 1.4 : 1), this.boss.maxHit);
-    return super.damage(amount);
+  protected override get weakness(): number {
+    return this.staggered ? 1.4 : 1;
   }
 
   override onShieldLost(): void {

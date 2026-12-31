@@ -26,6 +26,9 @@ export interface PlacedModel {
   model: string;
   pos: number[];
   yaw: number;
+  /** Tilt about the model's own x axis. */
+  pitch?: number;
+  scale?: number[];
 }
 
 /** Something a lifted agent can hold on to. */
@@ -42,6 +45,13 @@ export interface LevelDef {
   wallHeight: number;
   /** Whether the outer walls are drawn. In the street, buildings stand there instead. */
   showWalls: boolean;
+  /** Surfaces of floor and walls, if not the usual ones. */
+  floor?: string;
+  walls?: string;
+  /** The floor ends this far from the middle, and beyond it there is nothing. */
+  deck?: number;
+  /** The ceiling is drawn. */
+  roof?: boolean;
   ceiling: number;
   playerStart: number[];
   boxes: BoxDef[];
@@ -49,6 +59,8 @@ export interface LevelDef {
   props: PlacedProp[];
   decor: PlacedModel[];
   posts: PostDef[];
+  /** Cargo hanging from a crane: x, z, yaw. */
+  hoists?: number[][];
   /** Flat painted areas: x, z, width, depth, colour. */
   paint: { pos: number[]; size: number[]; color: string }[];
 }

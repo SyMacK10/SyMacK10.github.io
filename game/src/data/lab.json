@@ -1,0 +1,12 @@
+[
+  { "id": "health", "group": "Body", "name": "Thicker skin", "text": "+15 health", "costs": [20, 40, 70, 110] },
+  { "id": "dodge", "group": "Body", "name": "Second step", "text": "+1 dodge before you need a breath", "costs": [35, 90] },
+  { "id": "mend", "group": "Body", "name": "Quick healing", "text": "Health comes back up to 75% instead of 50%", "costs": [60] },
+  { "id": "reroll", "group": "Mind", "name": "Think again", "text": "+1 reroll of a pick per run", "costs": [15, 35, 60] },
+  { "id": "choice", "group": "Mind", "name": "Wider view", "text": "A fourth option at every pick", "costs": [80] },
+  { "id": "recall", "group": "Mind", "name": "Sharper recall", "text": "Remembered dangers show up 3 seconds earlier", "costs": [30] },
+  { "id": "volume1", "group": "Power", "name": "Ground work", "text": "Adds Meteor, Boomerang and Shatter to the pool", "costs": [25] },
+  { "id": "volume2", "group": "Power", "name": "Orbit work", "text": "Adds Spike, Aftershock and Mirror to the pool", "costs": [45] },
+  { "id": "volume3", "group": "Power", "name": "Field work", "text": "Adds Undertow and Tow line to the pool", "costs": [60] },
+  { "id": "volume4", "group": "Power", "name": "Nerve", "text": "Adds Second wind, Updraft, Gate breaker and Slow blink to the pool", "costs": [75] }
+]

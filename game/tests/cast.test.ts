@@ -70,7 +70,7 @@ describe('repaint', () => {
 describe.skipIf(!castPack)('the fetched people', () => {
   it('have every body, zone and animation the game asks for', () => {
     const people = castPack!;
-    const rigged = Object.values(ENEMIES).filter((e) => pack.vertexData(e.model).matricesWeights);
+    const rigged = Object.values(ENEMIES).filter((e) => e.model !== 'drone' && e.model !== 'warden_body');
     for (const model of ['hero', ...rigged.map((e) => e.model)]) expect(LOOKS[model], model).toBeDefined();
     for (const [model, look] of Object.entries(LOOKS)) {
       for (const other of look.others ?? []) expect(LOOKS[other], other).toBeDefined();

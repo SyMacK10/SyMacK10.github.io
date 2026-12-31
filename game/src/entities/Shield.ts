@@ -30,6 +30,10 @@ export class Shield extends Entity {
     return this.holder !== null;
   }
 
+  override get liftable(): boolean {
+    return this.weight !== FIRM;
+  }
+
   override get impactMass(): number {
     return this.holder?.mass ?? this.mass;
   }

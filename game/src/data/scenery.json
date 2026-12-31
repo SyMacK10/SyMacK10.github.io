@@ -8,5 +8,19 @@
   "planter": { "solid": [2.4, 0.75, 1.2] },
   "awning": { "legs": [2.9, 1.9] },
   "bush": {},
-  "watertower": { "solid": [2, 3.3, 2] }
+  "watertower": { "solid": [2, 3.3, 2] },
+  "pillar": { "solid": [0.8, 9.6, 0.8], "post": true },
+  "container_red": { "solid": [2.5, 2.6, 6.1] },
+  "container_blue": { "solid": [2.5, 2.6, 6.1] },
+  "container_rust": { "solid": [2.5, 2.6, 6.1] },
+  "gantry": { "legs": [10.4, 3.2], "legSize": [0.5, 9] },
+  "boxcar": { "solid": [2.9, 3.8, 11.1] },
+  "tank": { "solid": [2.8, 3.9, 10] },
+  "floodlight": { "solid": [0.3, 9, 0.3], "post": true },
+  "portal": {},
+  "ceilinglight": {},
+  "train": {},
+  "tower": { "solid": [2.7, 34, 2.7] },
+  "crossbeam": {},
+  "railing": { "solid": [0.16, 1.1, 4] }
 }

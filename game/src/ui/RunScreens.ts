@@ -1,85 +1,176 @@
 import type { Game } from '../Game';
-import type { Outcome } from '../run/Run';
+import { DISTRICTS, STORY, type ModifierDef } from '../data';
 import { MENU_PROMPTS } from '../input/bindings';
+import type { Outcome, Run } from '../run/Run';
 import { el, setText } from './dom';
 
-const TITLES: Record<Outcome, string> = { captured: 'Captured', cleared: 'District 1 cleared' };
+const TITLES: Record<Outcome, string> = { captured: 'Captured', escaped: 'You made it out' };
 const TREES = { gravity: 'Gravity', shared: 'Any power' };
 
-/** The two full-screen states of a run: choosing a modifier, and the result. */
+/** An element without an id, for anything there is more than one of. */
+function node(tag: string, text = ''): HTMLElement {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  return n;
+}
+
+/** Everything that fills the screen during a run: waking up, picks, a new power, the result and the lab. */
 export class RunScreens {
+  private readonly wake: HTMLDivElement;
+  private readonly lids: HTMLDivElement;
+  private readonly caption: HTMLDivElement;
+  private readonly skip: HTMLDivElement;
   private readonly pick: HTMLDivElement;
   private readonly cards: HTMLDivElement;
   private readonly pickHint: HTMLDivElement;
+  private readonly tier: HTMLDivElement;
+  private readonly tierBody: HTMLDivElement;
+  private readonly tierHint: HTMLDivElement;
   private readonly over: HTMLDivElement;
   private readonly overTitle: HTMLHeadingElement;
+  private readonly overStory: HTMLDivElement;
   private readonly overFacts: HTMLDListElement;
   private readonly overHint: HTMLDivElement;
+  private readonly lab: HTMLDivElement;
+  private readonly fragments: HTMLDivElement;
+  private readonly rows: HTMLElement[];
+  private readonly labHint: HTMLDivElement;
+  /** What the cards, the tier screen or the result were last filled in for. */
   private shown: unknown = null;
 
   constructor(
     root: HTMLElement,
     private readonly game: Game,
   ) {
+    this.wake = el('div', 'wake', root);
+    this.lids = el('div', 'lids', this.wake);
+    this.caption = el('div', 'caption', this.wake);
+    this.skip = el('div', 'skip', this.wake);
+
     this.pick = el('div', 'pick', root);
-    const title = document.createElement('h2');
-    title.textContent = 'Take one';
-    this.pick.append(title);
+    this.pick.append(node('h2', 'Take one'));
     this.cards = el('div', 'cards', this.pick);
     this.pickHint = el('div', 'pick-hint', this.pick);
 
+    this.tier = el('div', 'tier', root);
+    this.tierBody = el('div', 'tier-body', this.tier);
+    this.tierHint = el('div', 'tier-hint', this.tier);
+
     this.over = el('div', 'over', root);
     this.overTitle = el('h2', 'over-title', this.over);
+    this.overStory = el('div', 'over-story', this.over);
     this.overFacts = el('dl', 'over-facts', this.over);
     this.overHint = el('div', 'over-hint', this.over);
+
+    this.lab = el('div', 'lab', root);
+    this.lab.append(node('h2', 'What you keep'));
+    this.fragments = el('div', 'fragments', this.lab);
+    const list = el('div', 'lab-list', this.lab);
+    this.rows = (game.run?.lab.items ?? []).map((item) => {
+      const row = node('div');
+      row.append(node('b', item.name), node('span', item.text), node('i'), node('em'));
+      list.append(row);
+      return row;
+    });
+    const start = node('div');
+    start.className = 'start';
+    start.append(node('b', 'Wake up'), node('span', 'Start the day over'));
+    list.append(start);
+    this.rows.push(start);
+    this.labHint = el('div', 'lab-hint', this.lab);
   }
 
   update(): void {
-    const { run, input, modifiers } = this.game;
-    this.pick.hidden = run?.phase !== 'pick';
-    this.over.hidden = run?.phase !== 'over';
+    const { run, input } = this.game;
+    for (const [screen, phase] of [
+      [this.wake, 'wake'], [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
+    ] as const) {
+      screen.hidden = run?.phase !== phase;
+    }
     if (!run) return;
-    if (run.phase === 'pick') {
-      if (this.shown !== run.menu.options) {
-        this.shown = run.menu.options;
-        this.cards.replaceChildren(
-          ...run.menu.options.map((m) => {
-            const card = document.createElement('section');
-            card.dataset.tree = m.tree;
-            for (const [tag, text] of [['small', TREES[m.tree]], ['h3', m.name], ['p', m.text]]) {
-              const node = document.createElement(tag);
-              node.textContent = text;
-              card.append(node);
-            }
-            return card;
-          }),
-        );
+    const hints = MENU_PROMPTS[input.device];
+    switch (run.phase) {
+      case 'wake':
+        if (!run.wake) return;
+        setText(this.caption, run.wake.caption.text);
+        this.caption.style.opacity = String(run.wake.caption.alpha);
+        this.lids.style.opacity = String(run.wake.dark);
+        setText(this.skip, hints.skip);
+        break;
+      case 'pick':
+        this.fill(run.menu.options, () => this.cards.replaceChildren(...run.menu.options.map(card)));
+        [...this.cards.children].forEach((c, i) => c.toggleAttribute('data-on', i === run.menu.highlight));
+        setText(this.pickHint, run.menu.rerolls > 0 ? `${hints.pick}. ${hints.reroll} (${run.menu.rerolls} left)` : hints.pick);
+        break;
+      case 'tier': {
+        const { reward } = run;
+        this.fill(reward.power, () => {
+          this.tierBody.replaceChildren(
+            node('small', `New power, tier ${this.game.tier} of 4`),
+            node('h2', reward.power.name),
+            node('p', reward.power.text),
+            ...reward.log.map((line) => node('blockquote', line)),
+          );
+        });
+        const next = DISTRICTS[run.district + 1]?.name ?? '';
+        setText(this.tierHint, `Next: ${next.replace(/^The /, 'the ')}. ${hints.next}`);
+        break;
       }
-      [...this.cards.children].forEach((card, i) => card.toggleAttribute('data-on', i === run.menu.highlight));
-      setText(this.pickHint, MENU_PROMPTS[input.device].pick);
-    } else if (run.phase === 'over' && run.outcome) {
-      setText(this.overHint, MENU_PROMPTS[input.device].again);
-      if (this.shown === run) return;
-      this.shown = run;
-      this.over.dataset.outcome = run.outcome;
-      this.overTitle.textContent = TITLES[run.outcome];
-      const { time, kills, heat } = run.stats;
-      const facts = [
-        ['Time', `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`],
-        ['Takedowns', String(kills)],
-        ['Heat', String(Math.floor(heat))],
-        ['Reached', run.segment.block.name],
-        ['Picks', modifiers.list.map((m) => m.name).join(', ') || 'None'],
-      ];
-      this.overFacts.replaceChildren(
-        ...facts.flatMap(([k, v]) => {
-          const dt = document.createElement('dt');
-          dt.textContent = k;
-          const dd = document.createElement('dd');
-          dd.textContent = v;
-          return [dt, dd];
-        }),
-      );
+      case 'over':
+        this.fill(run, () => this.showResult(run));
+        setText(this.overHint, hints.again);
+        break;
+      case 'lab':
+        this.showLab(run);
+        setText(this.labHint, hints.lab);
     }
   }
+
+  private fill(subject: unknown, build: () => void): void {
+    if (this.shown === subject) return;
+    this.shown = subject;
+    build();
+  }
+
+  private showResult(run: Run): void {
+    const { outcome } = run;
+    if (!outcome) return;
+    this.over.dataset.outcome = outcome;
+    this.overTitle.textContent = TITLES[outcome];
+    this.overStory.replaceChildren(...(outcome === 'escaped' ? STORY.ending : []).map((line) => node('p', line)));
+    const { time, kills, heat, fragments } = run.stats;
+    const facts = [
+      ['Time', `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`],
+      ['Takedowns', String(kills)],
+      ['Heat', String(Math.floor(heat))],
+      ['Reached', `${run.layout.def.name}, ${run.segment.block.name}`],
+      ['Fragments', `+${fragments}`],
+      ['Picks', this.game.modifiers.list.map((m) => m.name).join(', ') || 'None'],
+    ];
+    this.overFacts.replaceChildren(...facts.flatMap(([k, v]) => [node('dt', k), node('dd', v)]));
+  }
+
+  private showLab(run: Run): void {
+    const { profile } = this.game;
+    setText(this.fragments, `${profile.fragments} fragments`);
+    this.rows.forEach((row, i) => {
+      const on = i === run.lab.highlight;
+      if (on && !row.hasAttribute('data-on')) row.scrollIntoView({ block: 'nearest' });
+      row.toggleAttribute('data-on', on);
+      const item = run.lab.items[i];
+      if (!item) return;
+      const cost = profile.cost(item);
+      const level = profile.level(item.id);
+      setText(row.children[2] as HTMLElement, item.costs.length > 1 ? `${level} of ${item.costs.length}` : '');
+      setText(row.children[3] as HTMLElement, cost === null ? 'Owned' : String(cost));
+      row.dataset.state = cost === null ? 'owned' : profile.canBuy(item) ? 'open' : 'dear';
+    });
+  }
+}
+
+function card(m: ModifierDef): HTMLElement {
+  const c = node('section');
+  c.dataset.tree = m.tree;
+  c.append(node('small', TREES[m.tree]), node('h3', m.name), node('p', m.text));
+  return c;
 }

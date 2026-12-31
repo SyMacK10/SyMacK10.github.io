@@ -108,7 +108,54 @@ export const CAST = {
       return 'suit';
     },
   },
+  marksman: {
+    id: 'rhea-bracket',
+    triangles: 6000,
+    texture: 1024,
+    gain: 1.35,
+    rifle: true,
+    zones: ['fixed', 'suit', 'plates', 'helmet'],
+    zoneOf(r, g, b, at) {
+      const [, s, v] = hsv(r, g, b);
+      if (at.bone === HEAD) return s > 0.25 && at.z > 0.05 && at.y > 1.6 && at.y < 1.74 ? 'fixed' : 'helmet';
+      return v > 0.36 && at.z > 0.02 ? 'plates' : 'suit';
+    },
+  },
+  suppressor: {
+    id: 'neri-flint-of-glasshouse',
+    triangles: 7000,
+    texture: 1024,
+    zones: ['fixed', 'suit', 'trim', 'visor'],
+    zoneOf: glasshouse,
+  },
+  controller: {
+    id: 'sorel-flint-of-glasshouse',
+    triangles: 9000,
+    texture: 1024,
+    zones: ['fixed', 'suit', 'trim', 'visor'],
+    zoneOf: glasshouse,
+  },
+  commander: {
+    id: 'venn-flint-of-quarry',
+    triangles: 9000,
+    texture: 1024,
+    rifle: true,
+    zones: ['fixed', 'suit', 'trim'],
+    zoneOf(r, g, b, at) {
+      const [h, s, v] = hsv(r, g, b);
+      if (at.bone === HEAD && at.z > 0.06 && at.y > 1.58 && at.y < 1.74 && h > 10 && h < 40 && s > 0.2) return 'fixed';
+      return (h < 16 || h > 345) && s > 0.42 && v > 0.2 ? 'trim' : 'suit';
+    },
+  },
 };
+
+/** White gear with purple panels: the purple is what gets repainted. */
+function glasshouse(r, g, b, at) {
+  const [h, s, v] = hsv(r, g, b);
+  if (h > 235 && h < 330 && s > 0.14 && v > 0.12) return 'trim';
+  if (at.bone === HEAD) return at.z > 0.08 && at.y > 1.6 && at.y < 1.74 && v < 0.3 ? 'visor' : 'fixed';
+  return 'suit';
+}
 
 /**
  * The game's clips, cut from the database's. `from` and `to` are seconds. `turn` points the legs that many

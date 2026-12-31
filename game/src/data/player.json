@@ -17,6 +17,9 @@
   "dodgeSpeed": 17,
   "dodgeTime": 0.2,
   "dodgeCooldown": 0.65,
+  "dodgeGap": 0.28,
+  "flySpeed": 12,
+  "hoverRise": 3.2,
   "camera": {
     "shoulder": 0.9,
     "height": 0.75,
@@ -27,11 +30,11 @@
     "fov": 1.0
   },
   "grab": {
-    "maxLiftWeight": 170,
     "coneAngle": 0.22,
     "holdDistance": 3.2,
     "holdDrop": 0.25,
     "followRate": 11,
-    "maxHoldSpeed": 40
+    "maxHoldSpeed": 40,
+    "slowest": 2.6
   }
 }

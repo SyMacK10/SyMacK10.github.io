@@ -1,0 +1,6 @@
+[
+  { "name": "Grab and launch", "verb": "grab", "maxLift": 170, "hands": 1, "text": "Hold to lift one light body. Release to launch it at the reticle." },
+  { "name": "Burst", "verb": "burst", "maxLift": 170, "hands": 1, "text": "Tap to shove whatever is in front of you. Hold to wrap yourself in debris that stops shots, then release it as a ring blast." },
+  { "name": "Hover", "verb": "hover", "maxLift": 1500, "hands": 3, "text": "Hold jump in the air to hover. You now lift three bodies at once, riot units and parked cars included." },
+  { "name": "Singularity", "verb": "singularity", "maxLift": 1000000, "hands": 3, "text": "Fly freely while everything near your reticle is torn loose, then launch all of it. Nothing is too heavy to lift any more." }
+]

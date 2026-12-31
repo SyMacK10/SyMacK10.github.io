@@ -32,6 +32,16 @@ export class PlayerLook {
     this.view.animator.overlay('cast', { restart: true });
   }
 
+  /** For the scene at the start of a run: flat on the ground, then getting up. */
+  lie(dt: number, rising: boolean): void {
+    const { animator } = this.view;
+    animator.overlay(null);
+    animator.play('standUp', { loop: false, speed: rising ? 1 : 0, fade: 0, restart: !this.wasDown });
+    this.wasDown = true;
+    animator.update(dt);
+    this.view.applyPose(animator.pose);
+  }
+
   update(m: PlayerMotion): void {
     const { animator } = this.view;
     if (this.time === 0) return;

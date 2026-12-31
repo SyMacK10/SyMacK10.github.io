@@ -12,10 +12,12 @@ const RANDOM = Number(process.env.RANDOM ?? 0);
 
 /** Long play finds what short tests miss: bodies lost, enemies stranded, a block that cannot be finished. */
 describe('a scripted player', () => {
-  it.each([1, 3, 8])('gets through at least one block without anything leaving the world (seed %i)', async (seed) => {
+  it.each([[1, 0], [3, 0], [8, 0], [1, 1], [5, 2], [6, 3]])('gets through at least one block without anything leaving the world (seed %i, district %i)', async (seed, district) => {
     seedRandom(RANDOM * 1000 + seed);
-    const t = await createGame({ seed });
+    const t = await createGame({ seed, district });
     const { game } = t;
+    // Off the bridge, falling is part of it.
+    const floor = district === 3 ? -14 : -2;
     const act = createBot(t);
     const run = game.run!;
     const { minX, maxX, maxZ } = game.level.def.bounds;
@@ -29,7 +31,7 @@ describe('a scripted player', () => {
         const { x, y, z } = e.position;
         expect(Number.isFinite(x + y + z)).toBe(true);
         if (e.kind === 'enemy' && e.alive && e.type !== 'warden') {
-          expect(x > minX - 1 && x < maxX + 1 && z > -1 && z < maxZ + 1 && y > -2, `${e.type} at ${x},${y},${z}`).toBe(true);
+          expect(x > minX - 1 && x < maxX + 1 && z > -1 && z < maxZ + 1 && y > floor, `${e.type} at ${x},${y},${z}`).toBe(true);
           const seconds = z > run.segment.startZ - 6 || e.held ? 0 : (behind.get(e) ?? 0) + 0.5;
           behind.set(e, seconds);
           expect(seconds, `${e.type} left behind`).toBeLessThan(BEHIND_LIMIT);
