@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { describe, expect, it } from 'vitest';
-import { LAB, MODIFIERS, STORY } from '../src/data';
+import { ENEMIES, LAB, MODIFIERS, STORY } from '../src/data';
 import type { Commander } from '../src/entities/Commander';
 import type { Controller } from '../src/entities/Controller';
 import type { Enemy } from '../src/entities/Enemy';
@@ -160,7 +160,8 @@ describe('newer enemies', () => {
       t.run(9);
       return hurt;
     };
-    expect(await shots(false)).toBeGreaterThanOrEqual(30);
+    // At least one shot, however long it waited before the first.
+    expect(await shots(false)).toBeGreaterThanOrEqual(ENEMIES.marksman.shotDamage ?? Infinity);
     expect(await shots(true)).toBe(0);
   });
 
