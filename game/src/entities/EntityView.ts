@@ -6,11 +6,11 @@ import type { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Cast } from '../assets/Cast';
 import type { Pack } from '../assets/Pack';
-import { inflate, type Materials } from '../render/Materials';
+import { inflate, prepare, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 import { CharacterView } from './CharacterView';
 
@@ -38,7 +38,7 @@ export class Archetype {
   readonly color: Color3;
   private readonly hull: Mesh;
   private readonly ghost: Mesh;
-  private readonly ghostMaterial: StandardMaterial;
+  private readonly ghostMaterial: PBRMaterial;
 
   constructor(
     scene: Scene,
@@ -48,17 +48,17 @@ export class Archetype {
     def: ModelDef,
   ) {
     const [r, g, b] = def.tint ?? [1, 1, 1];
-    this.color = new Color3(r, g, b);
+    this.color = new Color3(r, g, b).toLinearSpace();
     const data = base.clone();
     if (def.scale) data.transform(Matrix.Scaling(def.scale, def.scale, def.scale));
     this.source = buildMesh(scene, `${name}-source`, data);
-    this.source.material = materials.palette(`${name}-mat`);
+    this.source.material = materials.palette(`${name}-mat`, def.model);
     this.source.registerInstancedBuffer('color', 4);
     this.source.instancedBuffers.color = new Color4(1, 1, 1, 1);
     this.source.isVisible = false;
 
-    this.ghostMaterial = materials.ghost(`${name}-ghost`);
-    this.ghostMaterial.diffuseColor = this.color;
+    this.ghostMaterial = materials.ghost(`${name}-ghost`, def.model);
+    this.ghostMaterial.albedoColor = this.color;
     this.ghost = buildMesh(scene, `${name}-ghost`, data);
     this.ghost.material = this.ghostMaterial;
     this.ghost.setEnabled(false);
@@ -80,6 +80,10 @@ export class Archetype {
     this.hull.setEnabled(node !== null && state !== 'none');
   }
 
+  prepareGhost(): void {
+    prepare(this.ghost);
+  }
+
   showGhost(node: TransformNode | null, alpha: number): void {
     this.ghost.parent = node;
     this.ghostMaterial.alpha = alpha;
@@ -99,6 +103,13 @@ export class ViewFactory {
     readonly cast: Cast,
     readonly materials: Materials,
   ) {}
+
+  /** Bodies turn see-through in the middle of a fight, which is no time to build shaders. One of each kind does for all. */
+  prepareGhosts(person: CharacterView): void {
+    const [archetype] = this.archetypes.values();
+    archetype?.prepareGhost();
+    person.prepareGhost();
+  }
 
   prop(name: string, def: ModelDef, position: Vector3): EntityView {
     let archetype = this.archetypes.get(name);

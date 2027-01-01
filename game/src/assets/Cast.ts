@@ -35,7 +35,7 @@ const STEADY: Record<string, number> = { head: 0, neck: 0.3, hand: 0.4, foot: 0.
 const STAND_INS: Record<string, string> = { marksman: 'agent', suppressor: 'riot', controller: 'agent', commander: 'captain' };
 
 /** Where one part's picture sits in a texture shared by several, as shares of the whole. */
-interface Tile {
+export interface Tile {
   skin: string;
   x: number;
   y: number;

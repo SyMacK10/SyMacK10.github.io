@@ -3,11 +3,22 @@ import type { Quality } from '../core/settings';
 export type Level = Exclude<Quality, 'auto'>;
 export const LEVELS: readonly Level[] = ['high', 'medium', 'low'];
 
-/** What each level draws: the most pixels per screen point, and the size of the shadow map, 0 for none. */
-export const DETAIL: Record<Level, { sharpness: number; shadows: number }> = {
-  high: { sharpness: 1.5, shadows: 2048 },
-  medium: { sharpness: 1, shadows: 1024 },
-  low: { sharpness: 0.7, shadows: 0 },
+export interface Detail {
+  /** The most pixels per screen point. */
+  sharpness: number;
+  /** Size of the shadow map, or 0 for no shadows. */
+  shadows: number;
+  /** Shadows that are sharp at the foot of what casts them and soften further away. Otherwise all edges are the same. */
+  soften: boolean;
+  /** Grain and joints in floors and walls that catch the light. */
+  relief: boolean;
+}
+
+/** What each level draws. */
+export const DETAIL: Record<Level, Detail> = {
+  high: { sharpness: 1.5, shadows: 2048, soften: true, relief: true },
+  medium: { sharpness: 1, shadows: 1024, soften: false, relief: true },
+  low: { sharpness: 0.7, shadows: 0, soften: false, relief: false },
 };
 
 /** Slower than this is worth doing something about, in ms. Leaves room for 50 Hz screens. */

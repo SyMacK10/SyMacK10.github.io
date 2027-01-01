@@ -1,9 +1,10 @@
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -14,10 +15,14 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { seeded } from '../core/random';
 import type { Theme } from '../data';
 import type { Game } from '../Game';
 import type { PlacedModel } from '../world/LevelDef';
 import { Effects } from './Effects';
+import { environmentTexture, type Surroundings } from './environment';
+import type { Detail } from './quality';
+import { installSoftShadows } from './softShadows';
 
 const LAMP = 'ceilinglight';
 
@@ -27,12 +32,15 @@ interface Weather {
   zenith: Color3;
   /** Where the fog begins and where nothing is left to see. */
   fog: [number, number];
+  /** Light from all around, and the colours that it is thrown back in by the ground and by what stands left and right. */
   ambient: number;
-  tint: Color3;
-  bounce: Color3;
+  ground: Color3;
+  walls?: { color: Color3; height: number };
   sun: number;
   sunColor: Color3;
   from: Vector3;
+  /** Width a shadow's edge gains with each metre between it and what casts it. */
+  blur: number;
 }
 
 /** The day goes by on the way through the city: morning street, underground, afternoon yard, dusk on the bridge. */
@@ -40,77 +48,87 @@ const WEATHER: Record<Theme, Weather> = {
   street: {
     haze: new Color3(0.8, 0.86, 0.93),
     zenith: new Color3(0.32, 0.55, 0.86),
-    fog: [45, 130],
-    ambient: 0.72,
-    tint: new Color3(0.95, 0.97, 1),
-    bounce: new Color3(0.5, 0.46, 0.46),
-    sun: 0.85,
-    sunColor: new Color3(1, 0.95, 0.85),
+    fog: [55, 160],
+    ambient: 1.2,
+    ground: new Color3(0.56, 0.54, 0.52),
+    walls: { color: new Color3(0.6, 0.48, 0.4), height: 0.75 },
+    sun: 3.7,
+    sunColor: new Color3(1, 0.94, 0.82),
     from: new Vector3(-0.55, -1, 0.4),
+    blur: 0.05,
   },
   subway: {
     haze: new Color3(0.12, 0.16, 0.19),
     zenith: new Color3(0.12, 0.16, 0.19),
-    fog: [26, 92],
-    ambient: 0.74,
-    tint: new Color3(0.86, 0.97, 1),
-    bounce: new Color3(0.42, 0.44, 0.5),
-    sun: 0.42,
+    fog: [30, 110],
+    ambient: 1,
+    ground: new Color3(0.5, 0.52, 0.54),
+    walls: { color: new Color3(0.56, 0.62, 0.62), height: 0.6 },
+    sun: 1.9,
     sunColor: new Color3(1, 0.97, 0.88),
     from: new Vector3(-0.22, -1, 0.16),
+    blur: 0.1,
   },
   yard: {
     haze: new Color3(0.97, 0.84, 0.68),
     zenith: new Color3(0.42, 0.6, 0.8),
-    fog: [50, 140],
-    ambient: 0.62,
-    tint: new Color3(1, 0.93, 0.86),
-    bounce: new Color3(0.5, 0.42, 0.4),
-    sun: 1,
-    sunColor: new Color3(1, 0.84, 0.6),
+    fog: [55, 165],
+    ambient: 1,
+    ground: new Color3(0.6, 0.52, 0.44),
+    walls: { color: new Color3(0.55, 0.34, 0.28), height: 0.5 },
+    sun: 4,
+    sunColor: new Color3(1, 0.88, 0.7),
     from: new Vector3(-0.95, -0.9, 0.35),
+    blur: 0.04,
   },
   bridge: {
     haze: new Color3(0.93, 0.6, 0.52),
     zenith: new Color3(0.2, 0.22, 0.48),
-    fog: [60, 172],
-    ambient: 0.64,
-    tint: new Color3(0.9, 0.84, 1),
-    bounce: new Color3(0.44, 0.36, 0.5),
-    sun: 0.95,
-    sunColor: new Color3(1, 0.7, 0.48),
+    fog: [65, 190],
+    ambient: 1.3,
+    ground: new Color3(0.36, 0.34, 0.44),
+    sun: 4.4,
+    sunColor: new Color3(1, 0.76, 0.6),
     from: new Vector3(0.8, -0.75, -0.5),
+    blur: 0.035,
   },
 };
+const LAMPS = { color: new Color3(7, 7.6, 7.4), ceiling: new Color3(0.05, 0.06, 0.07) };
+/** How bright the sky is around the sun, as a share of the sun's own colour. */
+const GLOW = 1.6;
+
 /** Shadows are drawn this far around the player and no farther. */
 const SHADOW_REACH = 34;
 const SHADOW_MAP = 2048;
+/** From the sun to the nearest and the farthest thing that matters. */
+const SHADOW_DEPTH = [1, 110];
 
 export interface Rendering {
-  /** Size of the shadow map, or 0 for no shadows. */
-  setShadows(size: number): void;
+  setDetail(detail: Detail): void;
 }
 
 /** Lights, shadows, sky and effects: everything that needs a real GPU. */
 export function setupRendering(game: Game, atlasUrl: string): Rendering {
-  const { scene, player, views, surface } = game;
+  const { scene, player, views, materials } = game;
   scene.skipPointerMovePicking = true;
   scene.fogMode = Scene.FOGMODE_LINEAR;
-  game.materials.setAtlas(atlasUrl);
-
-  const ambient = new HemisphericLight('ambient', new Vector3(0, 1, 0), scene);
+  // Keeps palette colours as they are and only tames what is brighter than white.
+  scene.imageProcessingConfiguration.toneMappingEnabled = true;
+  scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+  materials.setAtlas(atlasUrl);
 
   const sun = new DirectionalLight('sun', new Vector3(0, -1, 0), scene);
   sun.autoUpdateExtends = false;
   sun.orthoLeft = sun.orthoBottom = -SHADOW_REACH;
   sun.orthoRight = sun.orthoTop = SHADOW_REACH;
-  sun.shadowMinZ = 1;
-  sun.shadowMaxZ = 110;
+  [sun.shadowMinZ, sun.shadowMaxZ] = SHADOW_DEPTH;
 
+  const softening = installSoftShadows();
   const shadows = new ShadowGenerator(SHADOW_MAP, sun);
-  shadows.usePercentageCloserFiltering = true;
-  shadows.bias = 0.002;
+  shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
   shadows.normalBias = 0.02;
+  // Fade out towards the edge of the map.
+  shadows.frustumEdgeFalloff = 0.25;
   shadows.addShadowCaster(player.look.view.skin);
   views.onCaster = (mesh) => {
     shadows.addShadowCaster(mesh, false);
@@ -120,17 +138,20 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   const casters = new Set<AbstractMesh>();
   let tubes: Mesh | null = null;
   const sky = buildSky(scene);
+  const surroundings = new Map<Weather, BaseTexture>();
   const applyWeather = (w: Weather) => {
     scene.clearColor = Color4.FromColor3(w.haze, 1);
     scene.fogColor = w.haze;
     [scene.fogStart, scene.fogEnd] = w.fog;
-    ambient.intensity = w.ambient;
-    ambient.diffuse = w.tint;
-    ambient.groundColor = w.bounce;
     sun.intensity = w.sun;
-    sun.diffuse = w.sunColor;
+    sun.diffuse = sun.specular = w.sunColor;
     sun.direction = w.from.normalizeToNew();
+    shadows.contactHardeningLightSizeUVRatio = (w.blur * (SHADOW_DEPTH[1] - SHADOW_DEPTH[0])) / (SHADOW_REACH * 2);
     paintSky(sky, w);
+    let around = surroundings.get(w);
+    if (!around) surroundings.set(w, (around = environmentTexture(scene, surroundingsOf(w))));
+    scene.environmentTexture = around;
+    scene.environmentIntensity = w.ambient;
   };
   applyWeather(WEATHER.street);
   game.onLevel = (level) => {
@@ -147,7 +168,10 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     }
   };
 
-  surface.diffuseTexture = gridTexture(game);
+  const slabs = slabTextures(scene);
+  materials.surface.albedoTexture = slabs.color;
+
+  scene.onAfterRenderObservable.addOnce(() => views.prepareGhosts(player.look.view));
 
   const effects = new Effects(game);
   scene.onBeforeRenderObservable.add(() => {
@@ -162,10 +186,39 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     effects.update(scene.getEngine().getDeltaTime() / 1000);
   });
   return {
-    setShadows(size) {
+    setDetail({ shadows: size, soften, relief }) {
+      materials.surface.bumpTexture = relief ? slabs.relief : null;
       sun.shadowEnabled = size > 0;
-      if (size > 0 && shadows.mapSize !== size) shadows.mapSize = size;
+      if (size === 0) return;
+      if (shadows.mapSize !== size) shadows.mapSize = size;
+      if (soften && softening) {
+        shadows.useContactHardeningShadow = true;
+        shadows.bias = 0.0005;
+      } else {
+        shadows.usePercentageCloserFiltering = true;
+        // Coarser, and does not follow the slope of what it falls on.
+        shadows.bias = 0.0025;
+      }
     },
+  };
+}
+
+function surroundingsOf(w: Weather): Surroundings {
+  const light = (c: Color3) => c.toLinearSpace();
+  const pale = (c: Color3) => {
+    const l = light(c);
+    const grey = 0.3 * l.r + 0.59 * l.g + 0.11 * l.b;
+    return Color3.Lerp(l, new Color3(grey, grey, grey), 0.65);
+  };
+  return {
+    haze: pale(w.haze),
+    // Paler than it looks: the eye gets used to the colour of the day, a picture does not.
+    zenith: pale(w.zenith),
+    ground: light(w.ground),
+    walls: w.walls && { color: light(w.walls.color), height: w.walls.height },
+    lamps: w === WEATHER.subway ? LAMPS : undefined,
+    sun: w.from.normalizeToNew().negateInPlace(),
+    glow: light(w.sunColor).scaleInPlace(GLOW),
   };
 }
 
@@ -210,23 +263,38 @@ function buildSky(scene: Scene): Mesh {
   return dome;
 }
 
-/** Two-metre slabs with a faint border: gives plain geometry a sense of scale and speed. */
-function gridTexture(game: Game): Texture {
-  const size = 256;
-  const texture = new DynamicTexture('grid', size * 2, game.scene, true);
-  const g = texture.getContext();
-  for (let y = 0; y < 2; y++) {
-    for (let x = 0; x < 2; x++) {
-      g.fillStyle = (x + y) % 2 ? '#f3f3f3' : '#ffffff';
-      g.fillRect(x * size, y * size, size, size);
+/** Two-metre slabs with a faint border: gives plain geometry a sense of scale and speed. Coarse grain catches the light. */
+function slabTextures(scene: Scene): { color: Texture; relief: Texture } {
+  const size = 512;
+  const color = new Uint8Array(size * size * 4).fill(255);
+  const relief = new Uint8Array(size * size * 4).fill(255);
+  const half = size / 2;
+  // How high the ground is at each pixel, in pixels.
+  const random = seeded(7);
+  const grain = Float32Array.from({ length: size * size }, () => random() * 0.36);
+  const joint = (i: number) => Math.min(i % half, half - 1 - (i % half));
+  const height = (x: number, y: number) => {
+    const edge = Math.min(joint(x & (size - 1)), joint(y & (size - 1)));
+    return grain[(y & (size - 1)) * size + (x & (size - 1))] + Math.min(edge, 3) * 0.35;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const at = (y * size + x) * 4;
+      const edge = Math.min(joint(x), joint(y));
+      const plain = Math.floor(x / half) + Math.floor(y / half) === 1 ? 255 : 243;
+      color.fill((edge < 2 ? 217 : plain) - Math.round(grain[y * size + x] * 14), at, at + 3);
+      const dx = height(x - 1, y) - height(x + 1, y);
+      const dy = height(x, y - 1) - height(x, y + 1);
+      const length = Math.hypot(dx, dy, 2);
+      relief.set([127.5 + (dx / length) * 127.5, 127.5 + (dy / length) * 127.5, 127.5 + (2 / length) * 127.5], at);
     }
   }
-  g.fillStyle = '#d9d9d9';
-  g.fillRect(0, 0, size * 2, 4);
-  g.fillRect(0, 0, 4, size * 2);
-  texture.update();
-  texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
-  texture.uScale = texture.vScale = 0.25;
-  texture.anisotropicFilteringLevel = 8;
-  return texture;
+  const make = (data: Uint8Array<ArrayBuffer>) => {
+    const texture = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+    texture.uScale = texture.vScale = 0.25;
+    texture.anisotropicFilteringLevel = 8;
+    return texture;
+  };
+  return { color: make(color), relief: make(relief) };
 }

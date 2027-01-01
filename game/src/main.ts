@@ -88,9 +88,9 @@ async function main(): Promise<void> {
   const auto = new AutoQuality();
   const applyQuality = () => {
     const wanted = settings.get('quality');
-    const { sharpness, shadows } = DETAIL[wanted === 'auto' ? auto.level : wanted];
-    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, sharpness));
-    rendering.setShadows(shadows);
+    const detail = DETAIL[wanted === 'auto' ? auto.level : wanted];
+    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, detail.sharpness));
+    rendering.setDetail(detail);
   };
   settings.watch(() => {
     input.invertY = settings.get('invertY');

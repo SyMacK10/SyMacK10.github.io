@@ -1,5 +1,5 @@
 import '@babylonjs/core/Meshes/instancedMesh';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -14,6 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { vec3, type OrientedBox } from '../core/math';
 import { COLLIDES, Layer } from '../physics/PhysicsWorld';
 import type { Pack } from '../assets/Pack';
+import { tableSpot } from '../render/finish';
 import type { Materials } from '../render/Materials';
 import type { LevelDef, PlacedModel } from './LevelDef';
 
@@ -47,16 +48,24 @@ const COLORS: Record<string, string> = {
   soffit: '#5d646d',
 };
 
-function color(name = 'concrete'): Color3 {
+/** As light, which is what colours on vertices are taken for. */
+function color(name: string): Color3 {
   const hex = COLORS[name];
   if (!hex) throw new Error(`Unknown surface "${name}"`);
-  return Color3.FromHexString(hex);
+  return Color3.FromHexString(hex).toLinearSpace();
+}
+
+/** One colour all over, and the finish of a surface. */
+export function dye(mesh: Mesh, { r, g, b }: Color3, surface: string): void {
+  const n = mesh.getTotalVertices();
+  const spot = tableSpot(surface);
+  mesh.setVerticesData(VertexBuffer.ColorKind, Float32Array.from({ length: n * 4 }, (_, i) => [r, g, b, 1][i % 4]));
+  mesh.setVerticesData(VertexBuffer.UV2Kind, Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 0.5 : spot)));
 }
 
 /** Sources for scenery, shared by every level that is loaded. */
 export class SceneryModels {
   private readonly sources = new Map<string, Mesh>();
-  private material: StandardMaterial | undefined;
 
   constructor(
     private readonly scene: Scene,
@@ -69,7 +78,7 @@ export class SceneryModels {
     if (!source) {
       source = new Mesh(`scenery-${model}`, this.scene);
       this.pack.vertexData(model).applyToMesh(source);
-      source.material = this.material ??= this.materials.palette('scenery');
+      source.material = this.materials.palette(`scenery-${model}`, model);
       source.isVisible = false;
       source.isPickable = false;
       source.receiveShadows = true;
@@ -98,7 +107,7 @@ export class Level {
     private readonly scene: Scene,
     readonly def: LevelDef,
     models: SceneryModels,
-    material: StandardMaterial,
+    material: PBRMaterial,
   ) {
     const { minX, maxX, minZ, maxZ } = def.bounds;
     const w = maxX - minX;
@@ -189,7 +198,7 @@ export class Level {
     for (const m of this.scenery) m.dispose();
   }
 
-  private merge(name: string, parts: Mesh[], material: StandardMaterial): Mesh {
+  private merge(name: string, parts: Mesh[], material: PBRMaterial): Mesh {
     const mesh = Mesh.MergeMeshes(parts, true, true);
     if (!mesh) throw new Error('Level has no geometry');
     mesh.name = name;
@@ -215,14 +224,11 @@ export class Level {
     this.bodies.push({ body, shape, node });
   }
 
-  private addVisual(center: Vector3, size: Vector3, rotation: Quaternion, surface?: string): Mesh {
+  private addVisual(center: Vector3, size: Vector3, rotation: Quaternion, surface = 'concrete'): Mesh {
     const mesh = CreateBox('box', { width: size.x, height: size.y, depth: size.z }, this.scene);
     mesh.position.copyFrom(center);
     mesh.rotationQuaternion = rotation.clone();
-    const c = color(surface);
-    const colors = new Float32Array(mesh.getTotalVertices() * 4);
-    for (let i = 0; i < colors.length; i += 4) colors.set([c.r, c.g, c.b, 1], i);
-    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+    dye(mesh, color(surface), surface);
     return mesh;
   }
 

@@ -1,7 +1,8 @@
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import type { Cast, Look } from '../assets/Cast';
+import type { Cast, Look, Tile } from '../assets/Cast';
 import type { Materials } from './Materials';
+import { zoneFinish } from './finish';
 import { repaint, type Picture } from './repaint';
 
 export type PictureUrls = Record<string, { color: string; zones: string }>;
@@ -17,12 +18,16 @@ async function pixels(url: string): Promise<ImageData> {
   return g.getImageData(0, 0, image.width, image.height);
 }
 
+/** A finish needs fewer pixels than colours do: one for a square this wide. */
+const COARSE = 4;
+
 /** Paints every character's texture in its own colours, and again when they change. */
 export class Wardrobe {
   private readonly pictures = new Map<string, Promise<Picture>>();
   private readonly ready = new Map<string, Picture>();
   private readonly textures = new Map<string, RawTexture>();
   private readonly painted = new Map<string, string>();
+  private readonly finishes = new Map<string, { skins: string; texture: RawTexture }>();
 
   constructor(
     private readonly cast: Cast,
@@ -95,17 +100,38 @@ export class Wardrobe {
       }
     }
 
+    const finish = this.finish(model, width, height, tiles, materials);
     const old = this.textures.get(model);
     const size = old?.getSize();
     if (old && size?.width === width && size.height === height) {
       old.update(data as Uint8Array);
+      materials.setTexture(model, old, finish);
       return;
     }
     const texture = RawTexture.CreateRGBATexture(data as Uint8Array<ArrayBuffer>, width, height, materials.scene, true, true, Texture.TRILINEAR_SAMPLINGMODE);
     texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
     texture.anisotropicFilteringLevel = 4;
     this.textures.set(model, texture);
-    materials.setTexture(model, texture);
+    materials.setTexture(model, texture, finish);
     old?.dispose();
+  }
+
+  /** What each part of a person is made of. Stays the same when only colours change. */
+  private finish(model: string, width: number, height: number, tiles: Tile[], materials: Materials): RawTexture {
+    const skins = tiles.map((t) => t.skin).join();
+    const old = this.finishes.get(model);
+    if (old?.skins === skins) return old.texture;
+    const w = width / COARSE;
+    const sheet = { data: new Uint8Array(w * (height / COARSE) * 4), width: w, height: height / COARSE };
+    for (const { skin, x } of tiles) {
+      const names = Object.keys(this.cast.pack.zones[skin] ?? {});
+      const part = zoneFinish(this.ready.get(skin) as Picture, names, COARSE);
+      const row = part.width * 4;
+      for (let y = 0; y < part.height; y++) sheet.data.set(part.data.subarray(y * row, (y + 1) * row), (y * w + Math.round(x * w)) * 4);
+    }
+    const texture = materials.finish(sheet, true);
+    this.finishes.set(model, { skins, texture });
+    old?.texture.dispose();
+    return texture;
   }
 }

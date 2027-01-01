@@ -1,6 +1,7 @@
 import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { Material } from '@babylonjs/core/Materials/material';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -11,7 +12,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { Animator } from '../anim/Animator';
 import type { Pose, Rig } from '../anim/Rig';
 import type { Cast } from '../assets/Cast';
-import { inflate, type Materials } from '../render/Materials';
+import { inflate, prepare, shine, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 
 const hulls = new WeakMap<VertexData, Float32Array>();
@@ -54,13 +55,13 @@ export class CharacterView implements BodyView {
   readonly animator: Animator;
   readonly rig: Rig;
   private readonly skeleton: Skeleton;
-  private readonly material: StandardMaterial;
+  private readonly material: PBRMaterial;
   /** The texture this model has to itself, if it has one. */
   private readonly texture: string | undefined;
   private size = 1;
   private hull: Mesh | null = null;
   private ghost: Mesh | null = null;
-  private ghostMaterial: StandardMaterial | null = null;
+  private ghostMaterial: PBRMaterial | null = null;
 
   constructor(
     private readonly scene: Scene,
@@ -79,7 +80,7 @@ export class CharacterView implements BodyView {
       new Bone(def.name, this.skeleton, parent, m);
     }
     this.texture = cast.look(model) ? model : undefined;
-    this.material = materials.palette(`${model}-mat`, this.texture);
+    this.material = materials.palette(`${model}-mat`, model, this.texture);
     this.skin = this.attach(skinned(scene, `${model}-skin`, cast.geometry(model)), this.material);
     this.animator = new Animator(this.rig, this.rig.below('spine'));
     this.applyPose(this.animator.pose);
@@ -118,7 +119,7 @@ export class CharacterView implements BodyView {
   }
 
   setTint(tint: Color3, amount: number): void {
-    this.material.emissiveColor.set(tint.r * amount, tint.g * amount, tint.b * amount);
+    shine(this.material, tint, amount);
   }
 
   setOutline(state: OutlineState): void {
@@ -137,16 +138,21 @@ export class CharacterView implements BodyView {
   setAlpha(alpha: number): void {
     const solid = alpha >= 0.995;
     if (solid && !this.ghost) return;
-    if (!solid && !this.ghost) {
-      this.ghostMaterial = this.materials.ghost(`${this.model}-ghost`, this.texture);
-      this.ghost = this.attach(
-        skinned(this.scene, `${this.model}-ghost`, this.cast.geometry(this.model)),
-        this.ghostMaterial,
-      );
-    }
+    if (!solid) this.ghost ??= this.haunt();
     this.skin.isVisible = solid;
     if (this.ghostMaterial) this.ghostMaterial.alpha = alpha;
     this.ghost?.setEnabled(!solid && alpha > 0.02);
+  }
+
+  prepareGhost(): void {
+    this.ghost ??= this.haunt();
+    this.ghost.setEnabled(false);
+    prepare(this.ghost);
+  }
+
+  private haunt(): Mesh {
+    this.ghostMaterial = this.materials.ghost(`${this.model}-ghost`, this.model, this.texture);
+    return this.attach(skinned(this.scene, `${this.model}-ghost`, this.cast.geometry(this.model)), this.ghostMaterial);
   }
 
   dispose(): void {
@@ -161,7 +167,7 @@ export class CharacterView implements BodyView {
     return [this.skin, this.hull, this.ghost].filter((m) => m !== null);
   }
 
-  private attach(mesh: Mesh, material: StandardMaterial): Mesh {
+  private attach(mesh: Mesh, material: Material): Mesh {
     mesh.parent = this.mesh;
     mesh.skeleton = this.skeleton;
     mesh.material = material;

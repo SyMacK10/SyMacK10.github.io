@@ -162,7 +162,7 @@ export class Run {
     this.phase = 'play';
     for (const s of layout.segments) {
       if (s.boss) continue;
-      const gate = new Gate(game.scene, s.gateZ, game.surface);
+      const gate = new Gate(game.scene, s.gateZ, game.materials.surface);
       for (const [x, y, z] of s.locks) gate.locks.push(game.spawnProp('lock', new Vector3(x, y, z)));
       this.gates.push(gate);
     }

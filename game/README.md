@@ -47,7 +47,7 @@ npm run build    # static files in dist/, works from any sub-path
 
 Menus work with the mouse, the arrow keys and the controller. While locked on to something that cannot be lifted, grab takes the nearest loose thing ahead.
 
-The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
+The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
 
 Add `?debug` to the address, or press the key left of 1, for the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
 
@@ -63,7 +63,8 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders 
 | `src/modifiers/Modifiers.ts` | What each modifier does |
 | `src/combat/` | Explosions, warning rings, beams, suppression fields |
 | `src/audio/` | Sounds for what the game announces, and the music, played live from `music.json` |
-| `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page and menus |
+| `src/anim/`, `src/ui/` | Animation, page and menus |
+| `src/render/` | Physically based materials, light and sky of each district, shadows, effects, quality levels |
 | `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |
 | `src/core/events.ts` | Everything the game announces: grab, throw, impact, death and more |
@@ -75,6 +76,8 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders 
 - **Block:** add an entry to `blocks` in a `district*.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
 - **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
+- **Material:** `finishes.json` says how rough and how metallic each finish is, and which finish every model, floor and part of a person has. A new model needs a line there.
+- **Light:** `WEATHER` in `src/render/setupRendering.ts` holds sun, sky, fog, surroundings and softness of shadows for each district. What shiny things reflect is worked out from the same values.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
 - **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.

@@ -1,0 +1,56 @@
+{
+  "finishes": {
+    "concrete": [0.88, 0],
+    "asphalt": [0.82, 0],
+    "stone": [0.9, 0],
+    "earth": [0.96, 0],
+    "wood": [0.68, 0],
+    "card": [0.94, 0],
+    "cloth": [0.92, 0],
+    "leather": [0.55, 0],
+    "foliage": [0.8, 0],
+    "rubber": [0.78, 0],
+    "skin": [0.52, 0],
+    "hair": [0.5, 0],
+    "tile": [0.3, 0],
+    "water": [0.16, 0],
+    "plastic": [0.42, 0],
+    "roadpaint": [0.6, 0],
+    "paint": [0.38, 0],
+    "gloss": [0.24, 0],
+    "armour": [0.4, 0.25],
+    "iron": [0.5, 0.55],
+    "steel": [0.34, 0.8],
+    "visor": [0.1, 0]
+  },
+  "models": {
+    "crate": "wood", "carton": "card", "bench": "wood", "table": "wood", "pallet": "wood",
+    "barrier": "concrete", "rubble": "stone", "sandbags": "cloth", "column": "concrete", "planter": "stone",
+    "tree": "foliage", "bush": "foliage", "trash": "plastic", "awning": "cloth",
+    "hydrant": "paint", "barrel": "paint", "fuel": "paint", "dumpster": "paint", "kiosk": "paint", "cabin": "paint",
+    "pillar": "tile", "portal": "concrete",
+    "car_sedan": "gloss", "car_hatchback": "gloss", "car_taxi": "gloss", "car_police": "gloss",
+    "bus": "gloss", "train": "gloss", "truck": "gloss", "boxcar": "paint", "tank": "iron",
+    "container_red": "paint", "container_blue": "paint", "container_rust": "paint",
+    "gantry": "paint", "tower": "paint", "crossbeam": "paint", "cable": "paint", "railing": "paint",
+    "streetlight": "iron", "trafficlight": "iron", "ceilinglight": "iron", "floodlight": "iron",
+    "turnstile": "steel", "hook": "iron", "lock": "iron", "watertower": "wood",
+    "riot_shield": "armour", "captain_shield": "armour", "drone": "plastic",
+    "warden_body": "armour", "warden_gun": "iron", "warden_thigh": "armour", "warden_shin": "armour",
+    "hero": "cloth", "agent": "cloth", "riot": "armour", "captain": "armour",
+    "marksman": "cloth", "suppressor": "cloth", "controller": "cloth", "commander": "armour",
+    "building_a": "stone", "building_b": "stone", "building_c": "stone", "building_d": "stone",
+    "building_e": "stone", "building_f": "stone", "building_g": "stone", "building_h": "stone"
+  },
+  "surfaces": {
+    "concrete": "concrete", "paving": "concrete", "asphalt": "asphalt", "curb": "concrete",
+    "line": "roadpaint", "yellow": "roadpaint", "agency": "paint", "red": "paint", "steel": "iron", "wood": "wood",
+    "brick": "stone", "grass": "earth", "water": "water", "dark": "paint", "tile": "tile", "platform": "tile",
+    "ballast": "earth", "gravel": "earth", "rail": "steel", "deck": "asphalt", "sea": "water", "soffit": "concrete"
+  },
+  "zones": {
+    "fixed": "leather", "skin": "skin", "hair": "hair", "top": "cloth", "trousers": "cloth", "straps": "leather",
+    "suit": "cloth", "hose": "rubber", "plates": "armour", "trim": "armour", "helmet": "armour", "steel": "steel",
+    "visor": "visor", "glow": "plastic"
+  }
+}

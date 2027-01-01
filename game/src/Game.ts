@@ -1,5 +1,3 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { AbilitySlots, type AbilityContext } from './abilities/Ability';
@@ -83,8 +81,6 @@ export class Game {
   readonly entities = new EntityWorld();
   readonly materials: Materials;
   readonly views: ViewFactory;
-  /** Shared by everything built from coloured boxes. */
-  readonly surface: StandardMaterial;
   readonly player: Player;
   readonly camera: CameraRig;
   readonly director: EnemyDirector;
@@ -139,8 +135,6 @@ export class Game {
     this.materials = new Materials(scene);
     this.views = new ViewFactory(scene, options.pack, options.cast ?? new Cast(options.pack), this.materials);
     this.scenery = new SceneryModels(scene, options.pack, this.materials);
-    this.surface = new StandardMaterial('surface', scene);
-    this.surface.specularColor = Color3.Black();
 
     const def = this.plan(0);
     this.level = this.buildLevel(def);
@@ -391,7 +385,7 @@ export class Game {
   }
 
   private buildLevel(def: LevelDef): Level {
-    return new Level(this.scene, def, this.scenery, this.surface);
+    return new Level(this.scene, def, this.scenery, this.materials.surface);
   }
 
   private buildFlow(def: LevelDef): FlowField {
