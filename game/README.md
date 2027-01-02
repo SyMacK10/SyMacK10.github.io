@@ -2,6 +2,8 @@
 
 Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape a sealed city through four districts by throwing everything in it. Every capture resets the day; you keep what you remember.
 
+Where all of this is heading: [VISION.md](VISION.md).
+
 ```sh
 cd game
 npm install
