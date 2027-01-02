@@ -42,7 +42,7 @@ export class CityLife {
     private readonly game: Game,
     private readonly plan: CityPlan,
     private readonly view: CityView,
-    private readonly crowd: Crowd,
+    readonly crowd: Crowd,
   ) {
     const random = seeded(1837);
     this.walkers = new Walkers(this.signals, random);

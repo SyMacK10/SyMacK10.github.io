@@ -79,6 +79,12 @@ export class Telegraphs {
     }
   }
 
+  /** Undo the last one, as if it had never been. */
+  takeBack(): void {
+    const mark = this.live.pop();
+    if (mark) this.recycle(mark);
+  }
+
   clear(): void {
     for (const mark of this.live) this.recycle(mark);
     this.live = [];

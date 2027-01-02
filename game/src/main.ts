@@ -161,7 +161,7 @@ async function main(): Promise<void> {
       // Let the page show first.
       setTimeout(() => {
         game.visit(layOutCrossing());
-        enter();
+        whenRehearsed = enter;
       }, 60);
     },
     leave: () => {
@@ -244,6 +244,8 @@ async function main(): Promise<void> {
     if (!measuring) engine.resize();
   });
 
+  /** Waits for a place to be ready to be looked at. */
+  let whenRehearsed: (() => void) | null = null;
   const frame = () => {
     const ms = engine.getDeltaTime();
     const dt = ms / 1000;
@@ -252,6 +254,10 @@ async function main(): Promise<void> {
     else if (menu.has('title')) stage.street(dt);
     hud.update(dt);
     audio.update(dt);
+    if (rendering.rehearse() && whenRehearsed) {
+      whenRehearsed();
+      whenRehearsed = null;
+    }
     scene.render();
     if (!game.paused && settings.get('quality') === 'auto' && auto.frame(ms)) applyQuality();
   };
@@ -282,7 +288,7 @@ async function main(): Promise<void> {
     }
   };
 
-  if (import.meta.env.DEV) Object.assign(window, { game, people, menu, settings, measure });
+  if (import.meta.env.DEV) Object.assign(window, { game, people, menu, settings, measure, rendering });
 }
 
 main().catch((error: unknown) => {

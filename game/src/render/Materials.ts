@@ -5,7 +5,6 @@ import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { OutlineState } from '../entities/BodyView';
@@ -146,12 +145,6 @@ export class Materials {
 /** Light a body up in a colour. Half the amount should look like half, and light does not add up that way. */
 export function shine(m: PBRMaterial, tint: Color3, amount: number): void {
   m.emissiveColor.set(tint.r * amount, tint.g * amount, tint.b * amount).toLinearSpaceToRef(m.emissiveColor);
-}
-
-/** Have the graphics card build a shader now rather than when the mesh first shows. */
-export function prepare(mesh: Mesh): void {
-  // If it fails now it will fail again when needed, and be reported then.
-  mesh.material?.forceCompilationAsync(mesh).catch(() => undefined);
 }
 
 const OUTLINE_WIDTH = 0.045;

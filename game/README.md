@@ -88,6 +88,7 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders,
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
 - **Material:** `finishes.json` says how rough and how metallic each finish is, and which finish every model, floor and part of a person has. A new model needs a line there.
 - **Light:** `WEATHER` in `src/render/setupRendering.ts` holds sun, sky, fog, surroundings and softness of shadows for each district. What shiny things reflect is worked out from the same values.
+- **Something new to see in a fight:** if it is not in the scene from the start, add it to `src/render/Rehearsal.ts`, or the game stutters the first time it shows.
 - **Ambient occlusion:** reach, strength and fading distance are at the top of `src/render/occlusion.ts`; how closely it looks is in `quality.ts`. It only holds back light from the surroundings, never the sun.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.

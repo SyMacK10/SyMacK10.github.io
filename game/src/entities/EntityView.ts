@@ -11,7 +11,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Cast } from '../assets/Cast';
 import type { Pack } from '../assets/Pack';
 import { COAT } from '../city/Painted';
-import { inflate, prepare, type Materials } from '../render/Materials';
+import { inflate, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 import { CharacterView } from './CharacterView';
 
@@ -88,8 +88,8 @@ export class Archetype {
     this.hull.setEnabled(node !== null && state !== 'none');
   }
 
-  prepareGhost(): void {
-    prepare(this.ghost);
+  rehearse(outline: Exclude<OutlineState, 'none'>): void {
+    this.hull.material = this.materials.outline(outline);
   }
 
   showGhost(node: TransformNode | null, alpha: number): void {
@@ -112,11 +112,22 @@ export class ViewFactory {
     readonly materials: Materials,
   ) {}
 
-  /** Bodies turn see-through in the middle of a fight, which is no time to build shaders. One of each kind does for all. */
-  prepareGhosts(person: CharacterView): void {
-    const [archetype] = this.archetypes.values();
-    archetype?.prepareGhost();
-    person.prepareGhost();
+  /** One of each enemy and of each look that it may have: solid, see-through and outlined. Kept for when they are needed. */
+  rehearse(enemies: Record<string, { model: string; scale: number }>, at: Vector3): void {
+    const people = new Set<string>();
+    for (const [type, { model, scale }] of Object.entries(enemies)) {
+      if (this.cast.pack.has(model)) for (const look of this.cast.picks(model)) people.add(look);
+      if (!this.archetypes.has(type) && model === 'drone') this.prop(type, { model, scale }, at).dispose();
+    }
+    // One outline is solid and the others let something through, which the card tells apart.
+    let i = 0;
+    const outline = () => (i++ % 2 === 0 ? 'ready' : 'held');
+    for (const model of people) {
+      const view = this.character(model, 1, 0, at);
+      view.rehearse(outline());
+      view.dispose();
+    }
+    for (const archetype of this.archetypes.values()) archetype.rehearse(outline());
   }
 
   prop(name: string, def: ModelDef, position: Vector3): EntityView {

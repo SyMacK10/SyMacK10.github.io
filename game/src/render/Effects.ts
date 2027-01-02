@@ -120,6 +120,16 @@ export class Effects {
     });
   }
 
+  /** One blast of each colour, kept for later. */
+  rehearse(): void {
+    for (const color of Object.keys(this.spare) as BlastColor[]) {
+      if (this.spare[color].length > 0) continue;
+      const mesh = this.sphere(color);
+      mesh.setEnabled(false);
+      this.spare[color].push(mesh);
+    }
+  }
+
   update(dt: number): void {
     if (this.game.paused || (this.game.run && this.game.run.phase !== 'play')) return;
     this.trails(dt);
@@ -213,14 +223,16 @@ export class Effects {
   }
 
   private burst(at: Vector3, radius: number, color: BlastColor): void {
-    let mesh = this.spare[color].pop();
-    if (!mesh) {
-      mesh = CreateSphere(color, { diameter: 2, segments: 5 }, this.game.scene);
-      mesh.material = this.materials[color];
-      mesh.isPickable = false;
-    }
+    const mesh = this.spare[color].pop() ?? this.sphere(color);
     mesh.setEnabled(true);
     mesh.position.copyFrom(at);
     this.bursts.push({ mesh, time: 0, radius, pull: color === 'gravity' });
+  }
+
+  private sphere(color: BlastColor): Mesh {
+    const mesh = CreateSphere(color, { diameter: 2, segments: 5 }, this.game.scene);
+    mesh.material = this.materials[color];
+    mesh.isPickable = false;
+    return mesh;
   }
 }

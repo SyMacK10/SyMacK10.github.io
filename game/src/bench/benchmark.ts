@@ -104,6 +104,7 @@ export async function benchmark(game: Game, rendering: Rendering, options: Optio
     moving = false;
     draw();
     await Promise.race([scene.whenReadyAsync(true), new Promise((resolve) => setTimeout(resolve, READY_TIME))]);
+    for (const from = performance.now(); !repeatably(take.random, () => rendering.rehearse()) && performance.now() - from < READY_TIME; ) await breathe();
     const warm: number[] = [];
     for (let i = 0, from = performance.now(); i < WARM && (i < 3 || performance.now() - from < WARM_TIME); i++) {
       const before = performance.now();

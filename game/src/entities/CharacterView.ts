@@ -12,7 +12,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { Animator } from '../anim/Animator';
 import type { Pose, Rig } from '../anim/Rig';
 import type { Cast } from '../assets/Cast';
-import { inflate, prepare, shine, type Materials } from '../render/Materials';
+import { inflate, shine, type Materials } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 
 const hulls = new WeakMap<VertexData, Float32Array>();
@@ -144,10 +144,12 @@ export class CharacterView implements BodyView {
     this.ghost?.setEnabled(!solid && alpha > 0.02);
   }
 
-  prepareGhost(): void {
+  /** Have every layer there, so that none has to be made in the middle of a fight. */
+  rehearse(outline: OutlineState): void {
+    this.setOutline(outline);
+    this.setOutline('none');
     this.ghost ??= this.haunt();
     this.ghost.setEnabled(false);
-    prepare(this.ghost);
   }
 
   private haunt(): Mesh {

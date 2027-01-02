@@ -28,6 +28,8 @@ const NEAR = 16;
 const TINTS = [[1, 1, 1], [0.66, 0.7, 0.8], [0.86, 0.74, 0.62], [0.6, 0.6, 0.6], [0.95, 0.9, 0.78], [0.7, 0.82, 0.76], [0.82, 0.68, 0.7]].map((c) => [...c, 1]);
 const PEOPLE = ['layla', 'daniel', 'earl', 'boleslaw', 'dario', 'valeria'];
 
+const NOBODY = { x: 0, z: 0, y: 0, yaw: 0, size: 0, look: 0 };
+
 interface Kind {
   near: Batch;
   far: Batch;
@@ -54,7 +56,7 @@ class Batch {
     mesh.setEnabled(false);
   }
 
-  add(w: Walker, [start, end, frame]: readonly [number, number, number]): void {
+  add(w: Pick<Walker, 'x' | 'y' | 'z' | 'yaw' | 'size' | 'look'>, [start, end, frame]: readonly [number, number, number]): void {
     if (this.count === this.room) return;
     const i = this.count++;
     const m = this.matrices;
@@ -137,6 +139,16 @@ export class Crowd {
     for (const k of this.kinds) {
       k.near.flush();
       k.far.flush();
+    }
+  }
+
+  /** One of everybody, too small to see. */
+  rehearse(): void {
+    for (const { near, far } of this.kinds) {
+      near.add(NOBODY, [0, 0, 0]);
+      far.add(NOBODY, [0, 0, 0]);
+      near.flush();
+      far.flush();
     }
   }
 

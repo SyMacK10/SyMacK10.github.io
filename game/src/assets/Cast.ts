@@ -71,8 +71,12 @@ export class Cast {
 
   /** Which look the next one of a kind wears. */
   pick(model: string): string {
-    const all = [model, ...(this.looks.get(model)?.others ?? [])];
+    const all = this.picks(model);
     return all[Math.floor(Math.random() * all.length)];
+  }
+
+  picks(model: string): string[] {
+    return [model, ...(this.looks.get(model)?.others ?? [])];
   }
 
   /** The heads or outfits there are to choose from. */

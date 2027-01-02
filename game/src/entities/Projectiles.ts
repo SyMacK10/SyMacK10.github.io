@@ -106,6 +106,11 @@ export class Projectiles {
     return n;
   }
 
+  /** Undo the last one, as if it had never been. */
+  takeBack(): void {
+    if (this.live.length > 0) this.recycle(this.live.length - 1);
+  }
+
   clear(): void {
     for (let i = this.live.length - 1; i >= 0; i--) this.recycle(i);
   }

@@ -24,6 +24,7 @@ import { environmentTexture, type Surroundings } from './environment';
 import { Mirror } from './mirror';
 import { Occlusion } from './occlusion';
 import type { Detail } from './quality';
+import { Rehearsal } from './Rehearsal';
 import { installSoftShadows } from './softShadows';
 
 const LAMP = 'ceilinglight';
@@ -128,6 +129,8 @@ const SHADOW_DEPTH = [1, 110];
 
 export interface Rendering {
   setDetail(detail: Detail): void;
+  /** Call before each picture. True once everything that may show up in this place has been drawn. */
+  rehearse(): boolean;
 }
 
 /** Lights, shadows, sky and effects: everything that needs a real GPU. */
@@ -212,6 +215,7 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     sky.scaling.setAll(level.city ? CITY_SIGHT / sight : 1);
     for (const mesh of casters) shadows.removeShadowCaster(mesh, false);
     casters.clear();
+    rehearsal.again();
     tubes?.dispose();
     const lamps = level.def.decor.filter((d) => d.model === LAMP);
     tubes = lamps.length > 0 ? lightTubes(scene, lamps) : null;
@@ -224,8 +228,6 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
 
   const slabs = slabTextures(scene);
   materials.surface.albedoTexture = slabs.color;
-
-  scene.onAfterRenderObservable.addOnce(() => views.prepareGhosts(player.look.view));
 
   const occlusion = Occlusion.create(scene, materials.occlusion);
 
@@ -246,6 +248,7 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   });
 
   const effects = new Effects(game);
+  const rehearsal = new Rehearsal(game, effects);
   scene.onBeforeRenderObservable.add(() => {
     const eye = game.camera.position;
     sky.position.copyFrom(eye);
@@ -258,7 +261,9 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     effects.update(scene.getEngine().getDeltaTime() / 1000);
   });
   return {
+    rehearse: () => rehearsal.step(),
     setDetail({ shadows: size, soften, relief, occlusion: looks, reflections }) {
+      rehearsal.again();
       occlusion?.set(looks);
       mirror.set(reflections);
       materials.surface.bumpTexture = relief ? slabs.relief : null;
