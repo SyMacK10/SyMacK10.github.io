@@ -28,8 +28,8 @@ canvas {
 }
 /* Menus and scenes have the screen to themselves. */
 #hud:not([data-phase='play']) > :is(#reticle, #status, #slots, #top, #markers, #lock),
-#hud[data-menu='title'] > :not(#menu, #debug),
-#hud[data-menu='character'] > :not(#menu, #debug) {
+#hud[data-menu='title'] > :not(#menu, #debug, #bench),
+#hud[data-menu='character'] > :not(#menu, #debug, #bench) {
   visibility: hidden;
 }
 #reticle {
@@ -804,13 +804,14 @@ canvas {
 #debug output {
   font-variant-numeric: tabular-nums;
 }
-#debug input {
+#debug input[type='range'] {
   grid-column: 1 / -1;
   width: 100%;
   margin: 2px 0 0;
   accent-color: #ffd933;
 }
-#debug button {
+#debug button,
+#bench button {
   padding: 7px;
   font: inherit;
   color: inherit;
@@ -819,11 +820,81 @@ canvas {
   border-radius: 3px;
   cursor: pointer;
 }
-#debug button:hover {
+#debug button:hover,
+#bench button:hover {
   background: #434a5a;
 }
-#debug :focus-visible {
+#debug :focus-visible,
+#bench :focus-visible {
   outline: 2px solid #ffd933;
+}
+#debug input[type='checkbox'] {
+  margin: 0;
+  accent-color: #ffd933;
+}
+#hud[data-bench] > :not(#bench) {
+  visibility: hidden;
+}
+#bench {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 16px 20px;
+  background: rgb(15 17 22 / 0.92);
+  border-radius: 4px;
+  pointer-events: auto;
+  user-select: text;
+  outline: none;
+}
+#bench h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+#bench p,
+#bench ul {
+  margin: 0 0 12px;
+  max-width: 80ch;
+}
+#bench ul {
+  padding-left: 18px;
+}
+#bench progress {
+  display: block;
+  width: 320px;
+  margin-bottom: 12px;
+  accent-color: #ffd933;
+}
+#bench table {
+  margin-bottom: 14px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#bench caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-weight: 700;
+}
+#bench :is(th, td) {
+  padding: 3px 10px 3px 0;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #333845;
+}
+#bench :is(th, td):first-child {
+  text-align: left;
+}
+#bench footer {
+  display: flex;
+  gap: 8px;
+}
+#bench textarea {
+  display: block;
+  width: 100%;
+  height: 140px;
+  margin-top: 12px;
 }
 #loading {
   position: fixed;

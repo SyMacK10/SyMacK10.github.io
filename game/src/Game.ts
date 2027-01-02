@@ -289,8 +289,8 @@ export class Game {
     }
   }
 
-  /** Start over: a new run with a new layout, or the same room again. */
-  reset(): void {
+  /** Start over: a new run with a new layout, the one that belongs to `seed`, or the same room again. */
+  reset(seed?: number): void {
     this.abilities.cancelAll();
     this.run?.dispose();
     this.run = null;
@@ -299,7 +299,7 @@ export class Game {
     this.resets++;
     if (!this.options.room) {
       this.setTier(1);
-      this.seed = (this.seed * 48271 + 11) % 2147483647;
+      this.seed = seed ?? (this.seed * 48271 + 11) % 2147483647;
       this.load(this.plan(0));
     }
     this.player.reset(vec3(this.level.def.playerStart));

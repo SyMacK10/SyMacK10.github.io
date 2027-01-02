@@ -49,7 +49,9 @@ Menus work with the mouse, the arrow keys and the controller. While locked on to
 
 The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion). On automatic, quality steps down when frames take too long. Everything is saved in the browser.
 
-Add `?debug` to the address, or press the key left of 1, for the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
+Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
+
+**Measure speed** plays four fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
 
 ## Where things are
 
@@ -64,6 +66,7 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders 
 | `src/combat/` | Explosions, warning rings, beams, suppression fields |
 | `src/audio/` | Sounds for what the game announces, and the music, played live from `music.json` |
 | `src/anim/`, `src/ui/` | Animation, page and menus |
+| `src/bench/` | Speed measurement: fixed views, timing, report |
 | `src/render/` | Physically based materials, light and sky of each district, shadows, effects, quality levels |
 | `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |

@@ -179,8 +179,14 @@ export class Occlusion {
     this.painter = new EffectRenderer(engine);
     this.blur = this.wrap('occlusion-blur', BLUR, '', this.rough);
     distances.onAfterUnbindObservable.add(() => this.paint());
-    engine.onResizeObservable.add(() => {
+    const resized = engine.onResizeObservable.add(() => {
       for (const t of [distances, this.rough, this.smooth]) t.resize(this.size());
+    });
+    scene.onDisposeObservable.addOnce(() => {
+      engine.onResizeObservable.remove(resized);
+      this.look?.dispose();
+      this.blur.dispose();
+      this.painter.dispose();
     });
   }
 

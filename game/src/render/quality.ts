@@ -24,6 +24,22 @@ export const DETAIL: Record<Level, Detail> = {
   low: { sharpness: 0.7, shadows: 0, soften: false, relief: false, occlusion: null },
 };
 
+/** What can be switched off by itself, to see what it is worth and what it costs. */
+export const EFFECTS = {
+  shadows: { name: 'Shadows', off: { shadows: 0 } },
+  softness: { name: 'Shadows that soften', off: { soften: false } },
+  relief: { name: 'Relief in floors and walls', off: { relief: false } },
+  occlusion: { name: 'Ambient occlusion', off: { occlusion: null } },
+} satisfies Record<string, { name: string; off: Partial<Detail> }>;
+export type Effect = keyof typeof EFFECTS;
+export const EFFECT_IDS = Object.keys(EFFECTS) as Effect[];
+
+export function without(detail: Detail, effects: Iterable<Effect>): Detail {
+  const out = { ...detail };
+  for (const effect of effects) Object.assign(out, EFFECTS[effect].off);
+  return out;
+}
+
 /** Slower than this is worth doing something about, in ms. Leaves room for 50 Hz screens. */
 const SLOW = 22;
 const FRAMES = 150;

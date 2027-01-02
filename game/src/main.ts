@@ -4,11 +4,14 @@ import { Scene } from '@babylonjs/core/scene';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import atlasUrl from './assets/atlas.png?url';
+import { benchmark, type Options } from './bench/benchmark';
+import { repeatably } from './bench/views';
 import { startAudio } from './audio/start';
 import { Cast } from './assets/Cast';
 import { Pack, type PackManifest } from './assets/Pack';
 import manifest from './assets/pack.json';
 import { bytes } from './core/bytes';
+import { seeded } from './core/random';
 import { Settings } from './core/settings';
 import { Tuning } from './core/tuning';
 import { LOOKS } from './data';
@@ -20,8 +23,9 @@ import { InputManager } from './input/InputManager';
 import { KeyboardMouseDevice } from './input/KeyboardMouseDevice';
 import { PointerLock } from './input/PointerLock';
 import { Wardrobe } from './render/dressCast';
-import { AutoQuality, DETAIL } from './render/quality';
+import { AutoQuality, DETAIL, without, type Effect } from './render/quality';
 import { setupRendering } from './render/setupRendering';
+import { BenchmarkPanel } from './ui/BenchmarkPanel';
 import { Creator } from './ui/Creator';
 import { DebugPanel } from './ui/DebugPanel';
 import { Hud } from './ui/Hud';
@@ -50,9 +54,16 @@ async function loadCast() {
     skin,
     { color: castFiles[`./cast/${skin}.webp`], zones: castFiles[`./cast/${skin}-zones.png`] },
   ]);
-  const cast = new Cast(new Pack(contents, bytes(bin)), LOOKS);
-  return { cast, wardrobe: new Wardrobe(cast, Object.fromEntries(urls)) };
+  const pack = new Pack(contents, bytes(bin));
+  /** Everyone as they come, before anybody dresses up. */
+  const dress = () => {
+    const cast = new Cast(pack, LOOKS);
+    return { cast, wardrobe: new Wardrobe(cast, Object.fromEntries(urls)) };
+  };
+  return { ...dress(), dress };
 }
+
+const loadHavok = () => HavokPhysics({ locateFile: () => havokWasmUrl });
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
@@ -63,7 +74,7 @@ async function main(): Promise<void> {
   const settings = new Settings(store);
   const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
   const [havok, pack, people] = await Promise.all([
-    HavokPhysics({ locateFile: () => havokWasmUrl }),
+    loadHavok(),
     import('./assets/pack.bin?url&inline').then((bin) => new Pack(manifest, bytes(bin.default))),
     loadCast(),
   ]);
@@ -86,9 +97,10 @@ async function main(): Promise<void> {
   });
   const audio = startAudio(game, settings);
   const auto = new AutoQuality();
+  const switchedOff = new Set<Effect>();
   const applyQuality = () => {
     const wanted = settings.get('quality');
-    const detail = DETAIL[wanted === 'auto' ? auto.level : wanted];
+    const detail = without(DETAIL[wanted === 'auto' ? auto.level : wanted], switchedOff);
     engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, detail.sharpness));
     rendering.setDetail(detail);
   };
@@ -101,7 +113,21 @@ async function main(): Promise<void> {
 
   const hud = new Hud(hudRoot, game, () => (settings.get('fps') ? engine.getFps() : null));
   const menu = new Menu(hudRoot);
-  const debug = new DebugPanel(hudRoot, game, tuning);
+  const speed = new BenchmarkPanel(hudRoot, (options) => measure(options));
+  const debug = new DebugPanel(
+    hudRoot,
+    game,
+    tuning,
+    (effect, on) => {
+      if (on) switchedOff.delete(effect);
+      else switchedOff.add(effect);
+      applyQuality();
+    },
+    () => {
+      pause();
+      void speed.start();
+    },
+  );
   debug.root.hidden = !new URLSearchParams(location.search).has('debug');
   const lock = new PointerLock(canvas);
 
@@ -183,7 +209,7 @@ async function main(): Promise<void> {
     if (document.hidden) pause();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Backquote') debug.root.hidden = !debug.root.hidden;
+    if (e.code === 'Backquote' && !speed.open) debug.root.hidden = !debug.root.hidden;
   });
   menu.root.addEventListener('pointermove', (e) => {
     if (menu.page === 'character' && e.buttons & 1 && e.target === menu.root) stage.spin(-e.movementX * 0.01);
@@ -192,9 +218,12 @@ async function main(): Promise<void> {
   canvas.addEventListener('mousedown', () => {
     if (!game.paused) lock.request();
   });
-  window.addEventListener('resize', () => engine.resize());
+  let measuring = false;
+  window.addEventListener('resize', () => {
+    if (!measuring) engine.resize();
+  });
 
-  engine.runRenderLoop(() => {
+  const frame = () => {
     const ms = engine.getDeltaTime();
     const dt = ms / 1000;
     game.frame(dt);
@@ -204,9 +233,35 @@ async function main(): Promise<void> {
     audio.update(dt);
     scene.render();
     if (!game.paused && settings.get('quality') === 'auto' && auto.frame(ms)) applyQuality();
-  });
+  };
+  engine.runRenderLoop(frame);
 
-  if (import.meta.env.DEV) Object.assign(window, { game, people, menu, settings });
+  /** In a world of its own, so that the player's stays as it is. */
+  const measure = async (options: Options) => {
+    engine.stopRenderLoop(frame);
+    measuring = true;
+    const other = new Scene(engine);
+    try {
+      const dressed = people?.dress();
+      // The physics engine has to be as good as new as well, or nothing would repeat itself.
+      const [engineOfItsOwn] = await Promise.all([loadHavok(), dressed?.wardrobe.fetchAll()]);
+      const [world, drawn] = repeatably(seeded(1), () => {
+        const world = new Game(other, engineOfItsOwn, new InputManager([]), new Tuning(), { pack, cast: dressed?.cast, seed: 1 });
+        return [world, setupRendering(world, atlasUrl)] as const;
+      });
+      dressed?.wardrobe.hang(world.materials);
+      return await benchmark(world, drawn, options);
+    } finally {
+      other.dispose();
+      measuring = false;
+      engine.resize();
+      // Whatever was pressed in the meantime was not meant for the game.
+      game.setPaused(true);
+      engine.runRenderLoop(frame);
+    }
+  };
+
+  if (import.meta.env.DEV) Object.assign(window, { game, people, menu, settings, measure });
 }
 
 main().catch((error: unknown) => {
