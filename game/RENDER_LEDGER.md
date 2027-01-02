@@ -14,6 +14,25 @@ Draw calls and triangles are the same on every computer, give or take 1%.
 
 ## Entries
 
+### 2027-01-02 · Shadows skip what lies outside their map
+
+The pictures of all four views are the same to the pixel as before. Draw calls and triangles only; times on a real graphics card are still to be measured. People behind a gate now also arrive one per frame, which these views do not show.
+
+| View | Quality | Draw calls | Triangles | In shadows |
+| --- | ---: | ---: | ---: | ---: |
+| Street, wide | High | 125 | 305k | 78k |
+| Street, wide | Medium | 87 | 238k | 78k |
+| Street, wide | Low | 57 | 160k | 0k |
+| Hero, close | High | 44 | 127k | 78k |
+| Hero, close | Medium | 37 | 105k | 78k |
+| Hero, close | Low | 7 | 27k | 0k |
+| Rail yard, wide | High | 104 | 290k | 81k |
+| Rail yard, wide | Medium | 74 | 219k | 81k |
+| Rail yard, wide | Low | 52 | 137k | 0k |
+| Load test | High | 192 | 689k | 212k |
+| Load test | Medium | 133 | 508k | 212k |
+| Load test | Low | 80 | 290k | 0k |
+
 ### 2027-01-02 · Baseline: PBR, soft shadows, ambient occlusion
 
 Draw calls and triangles only. **Times on a real graphics card are still to be measured.**

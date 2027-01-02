@@ -87,6 +87,8 @@ export class Run {
   private spawnTimer = HEAT.spawnInterval[0];
   private stockTimer = STOCK_EVERY;
   private readonly strays = new Map<Enemy, number>();
+  /** Waiting to appear, one each frame. */
+  private arriving: [string, Vector3][] = [];
   /** The boss is down, or the run is over: seconds until the next screen. */
   private winding = 0;
   private guard = 0;
@@ -209,6 +211,8 @@ export class Run {
       if (this.winding <= 0) this.showResult();
     } else if (!this.outcome) {
       this.time += dt;
+      const next = this.arriving.shift();
+      if (next) game.director.spawn(...next);
       if (!this.segment.boss) {
         this.heat.tick(dt);
         this.reinforce(dt);
@@ -305,11 +309,13 @@ export class Run {
     this.gates = [];
     this.trains?.dispose();
     this.strays.clear();
+    this.arriving = [];
     this.trains = this.strikes = this.boss = this.warden = null;
     this.visit = 0;
   }
 
-  private enter(): void {
+  /** `gradually` when play goes on meanwhile: a whole block of people at once would be felt as a hitch. */
+  private enter(gradually = false): void {
     const { segment, game } = this;
     const { block, startZ } = segment;
     const waiting = block.enemies.slice(0, this.layout.def.waiting[this.stage]);
@@ -318,6 +324,10 @@ export class Run {
       if (type === 'warden') {
         this.dismissWarden();
         this.boss = this.callWarden(at);
+        continue;
+      }
+      if (gradually && !segment.boss) {
+        this.arriving.push([type, at]);
         continue;
       }
       const enemy = game.director.spawn(type, at);
@@ -365,7 +375,7 @@ export class Run {
     for (const e of [...game.director.list]) {
       if (!e.held && e.position.z < gate.z) game.director.remove(e);
     }
-    this.enter();
+    this.enter(true);
     if (this.boss) {
       this.announce(this.boss.info.name, this.boss.info.hint);
       return;

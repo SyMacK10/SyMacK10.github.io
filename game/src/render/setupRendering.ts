@@ -101,6 +101,8 @@ const GLOW = 1.6;
 /** Shadows are drawn this far around the player and no farther. */
 const SHADOW_REACH = 34;
 const SHADOW_MAP = 2048;
+/** How far arms and legs may stick out of the sphere around a body. */
+const LIMBS = 1;
 /** From the sun to the nearest and the farthest thing that matters. */
 const SHADOW_DEPTH = [1, 110];
 
@@ -135,6 +137,20 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     shadows.addShadowCaster(mesh, false);
     // The generator does not notice a mesh going away.
     mesh.onDisposeObservable.addOnce(() => shadows.removeShadowCaster(mesh, false));
+  };
+  // Left to itself, the generator draws everything in the district, however far outside its map.
+  const near: AbstractMesh[] = [];
+  const middle = new Vector3();
+  const nearby = (_: number, all: readonly AbstractMesh[] | null) => {
+    const toMap = shadows.getTransformMatrix();
+    near.length = 0;
+    for (const mesh of all ?? []) {
+      const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+      Vector3.TransformCoordinatesToRef(centerWorld, toMap, middle);
+      const edge = 1 + (radiusWorld + LIMBS) / SHADOW_REACH;
+      if (Math.abs(middle.x) < edge && Math.abs(middle.y) < edge) near.push(mesh);
+    }
+    return near;
   };
   const casters = new Set<AbstractMesh>();
   let tubes: Mesh | null = null;
@@ -195,6 +211,8 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
       sun.shadowEnabled = size > 0;
       if (size === 0) return;
       if (shadows.mapSize !== size) shadows.mapSize = size;
+      const map = shadows.getShadowMap();
+      if (map) map.getCustomRenderList = nearby;
       if (soften && softening) {
         shadows.useContactHardeningShadow = true;
         shadows.bias = 0.0005;
