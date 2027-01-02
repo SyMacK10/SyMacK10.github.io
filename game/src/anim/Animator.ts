@@ -24,7 +24,7 @@ export class Animator {
   private loop = true;
   private fade = 0;
   private fadeLeft = 0;
-  private over: { name: string; clip: Clip; time: number; loop: boolean; hold: number } | null = null;
+  private over: { name: string; clip: Clip; time: number; loop: boolean; hold: number; speed: number } | null = null;
   private overWeight = 0;
   private lastOver: Clip | null = null;
   private lastOverTime = 0;
@@ -75,7 +75,7 @@ export class Animator {
   }
 
   /** Upper body only, on top of the legs. `hold` freezes the clip at that time. */
-  overlay(name: string | null, options: { loop?: boolean; hold?: number; restart?: boolean } = {}): void {
+  overlay(name: string | null, options: { loop?: boolean; hold?: number; restart?: boolean; speed?: number } = {}): void {
     if (name === null) {
       this.over = null;
       return;
@@ -87,6 +87,7 @@ export class Animator {
       time: 0,
       loop: options.loop ?? false,
       hold: options.hold ?? Infinity,
+      speed: options.speed ?? 1,
     };
   }
 
@@ -100,7 +101,7 @@ export class Animator {
     }
     const over = this.over;
     if (over) {
-      over.time = Math.min(over.time + dt, over.hold);
+      over.time = Math.min(over.time + dt * over.speed, over.hold);
       this.lastOver = over.clip;
       this.lastOverTime = over.time;
       if (!over.loop && over.time >= over.clip.duration) this.over = null;

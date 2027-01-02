@@ -73,8 +73,8 @@ export const RIVER_WAYS: Way[] = [
   {
     id: 'boat', name: 'Tour boat', at: [GANGWAY.x, HIGH + 2],
     locks: [39.5, 56].map((x) => [x, 1.25, HIGH + 1.2, 0]),
-    guards: [['agent', 42, HIGH + 6], ['agent', 53, HIGH + 9], ['riot', 47, HIGH + 7], ['marksman', 62, HIGH + 5], ['drone', 36, HIGH + 8]],
-    target: 'the moorings', starts: 'The engines are warming up', takes: 16,
+    guards: [['agent', 42, HIGH + 6], ['agent', 53, HIGH + 9], ['riot', 47, HIGH + 7], ['marksman', 62, HIGH + 5], ['drone', 36, HIGH + 8], ['riot', 38, HIGH + 6], ['suppressor', 50, HIGH + 5], ['marksman', 30, HIGH + 6]],
+    target: 'the moorings', starts: 'The engines are warming up', takes: 26,
     lesson: ['It is casting off', 'Get on board. It does not wait.'],
     memory: 'Without its moorings the tour boat leaves, and the lock lets it through. An alarm anywhere else keeps it at the quay.',
   },
@@ -337,8 +337,8 @@ export const BRIDGES: Place = {
     go: 'Get on the boat', sealed: 'The harbour is shut',
   },
   alarm: { text: 'The alarm is out. It shuts the harbour for a minute.', seconds: 60 },
-  active: [3, 10],
-  mix: { agent: 5, riot: 2, drone: 2, marksman: 1 },
+  active: [5, 13],
+  mix: { agent: 4, riot: 3, drone: 2, marksman: 2, suppressor: 1 },
   stock: ['newsbox', 'bin', 'mailbox', 'newsbox'],
   boss: 'warden',
   ending: [

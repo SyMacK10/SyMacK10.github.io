@@ -1,3 +1,5 @@
+import type { TreeId } from '../data';
+
 /** Everything the game can be asked to do. Game code only ever sees these names. */
 export const BUTTON_ACTIONS = [
   'grab',
@@ -8,6 +10,7 @@ export const BUTTON_ACTIONS = [
   'dodge',
   'pause',
   'lock',
+  'turn',
   'confirm',
   'menuLeft',
   'menuRight',
@@ -38,6 +41,7 @@ export const KEYBOARD_MOUSE = {
     dodge: ['ShiftLeft', 'ShiftRight'],
     pause: ['Escape'],
     lock: ['Mouse1', 'KeyF'],
+    turn: ['KeyE'],
     confirm: ['Mouse0', 'Space', 'Enter'],
     menuLeft: ['KeyA', 'ArrowLeft'],
     menuRight: ['KeyD', 'ArrowRight'],
@@ -65,6 +69,7 @@ export const GAMEPAD = {
     dodge: [1], // B
     pause: [9], // Menu
     lock: [11], // right stick, pressed
+    turn: [5], // RB
     confirm: [0], // A
     menuLeft: [14], // D-pad
     menuRight: [15],
@@ -92,24 +97,33 @@ export const GAMEPAD = {
 /** What to call each control on screen. */
 export const KEY_NAMES: Record<DeviceId, Record<string, string>> = {
   keyboardMouse: {
-    move: 'W A S D', look: 'the mouse', grab: 'the left button', ability2: 'the right button', ability4: 'Q', jump: 'Space', dodge: 'Shift', lock: 'the middle button or F',
+    move: 'W A S D', look: 'the mouse', grab: 'the left button', ability2: 'the right button', ability4: 'Q', jump: 'Space', dodge: 'Shift', turn: 'E', lock: 'the middle button or F',
   },
   gamepad: {
-    move: 'the left stick', look: 'the right stick', grab: 'RT', ability2: 'LT', ability4: 'Y', jump: 'A', dodge: 'B', lock: 'the right stick',
+    move: 'the left stick', look: 'the right stick', grab: 'RT', ability2: 'LT', ability4: 'Y', jump: 'A', dodge: 'B', turn: 'RB', lock: 'the right stick',
   },
 };
 
-/** Every control, for the pause screen: what it does, then its key or button. `tier` is the power it comes with. */
-export const CONTROLS: { does: string; keys: Record<DeviceId, string>; tier?: number }[] = [
+/** Every control, for the pause screen: what it does, then its key or button. `tier` is the power it comes with, and `tree` whose. */
+export const CONTROLS: { does: string; keys: Record<DeviceId, string>; tier?: number; tree?: TreeId }[] = [
   { does: 'Move', keys: { keyboardMouse: 'W A S D', gamepad: 'Left stick' } },
   { does: 'Aim', keys: { keyboardMouse: 'Mouse', gamepad: 'Right stick' } },
-  { does: 'Grab, let go to launch', keys: { keyboardMouse: 'Left button, held', gamepad: 'RT, held' } },
+  { does: 'Grab, let go to launch', keys: { keyboardMouse: 'Left button, held', gamepad: 'RT, held' }, tree: 'gravity' },
+  { does: 'Strike', keys: { keyboardMouse: 'Left button, held', gamepad: 'RT, held' }, tree: 'time' },
+  { does: 'Throw bolts', keys: { keyboardMouse: 'Left button, held', gamepad: 'RT, held' }, tree: 'elements' },
   { does: 'Jump', keys: { keyboardMouse: 'Space', gamepad: 'A' } },
   { does: 'Dodge', keys: { keyboardMouse: 'Shift', gamepad: 'B' } },
   { does: 'Lock on, flick to switch', keys: { keyboardMouse: 'Middle button or F', gamepad: 'Press right stick' } },
-  { does: 'Burst: tap, or hold for a shield', keys: { keyboardMouse: 'Right button', gamepad: 'LT' }, tier: 2 },
-  { does: 'Hover, in the air', keys: { keyboardMouse: 'Space, held', gamepad: 'A, held' }, tier: 3 },
-  { does: 'Singularity', keys: { keyboardMouse: 'Q', gamepad: 'Y' }, tier: 4 },
+  { does: 'Burst: tap, or hold for a shield', keys: { keyboardMouse: 'Right button', gamepad: 'LT' }, tier: 2, tree: 'gravity' },
+  { does: 'Slow time: hold, or tap for a field', keys: { keyboardMouse: 'Right button', gamepad: 'LT' }, tier: 2, tree: 'time' },
+  { does: 'Cast', keys: { keyboardMouse: 'Right button', gamepad: 'LT' }, tier: 2, tree: 'elements' },
+  { does: 'Hover, in the air', keys: { keyboardMouse: 'Space, held', gamepad: 'A, held' }, tier: 3, tree: 'gravity' },
+  { does: 'Dash, in the air', keys: { keyboardMouse: 'Space again', gamepad: 'A again' }, tier: 3, tree: 'time' },
+  { does: 'Surge, in the air', keys: { keyboardMouse: 'Space again', gamepad: 'A again' }, tier: 3, tree: 'elements' },
+  { does: 'Another element', keys: { keyboardMouse: 'E, or 1 to 3', gamepad: 'RB' }, tier: 3, tree: 'elements' },
+  { does: 'Singularity', keys: { keyboardMouse: 'Q', gamepad: 'Y' }, tier: 4, tree: 'gravity' },
+  { does: 'Time stop', keys: { keyboardMouse: 'Q', gamepad: 'Y' }, tier: 4, tree: 'time' },
+  { does: 'Cataclysm', keys: { keyboardMouse: 'Q', gamepad: 'Y' }, tier: 4, tree: 'elements' },
 ];
 
 /** Key or button of each ability slot, for the icons. */

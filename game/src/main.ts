@@ -88,7 +88,7 @@ async function main(): Promise<void> {
   const gamepad = new GamepadDevice(() => tuning.get('stickSensitivity'));
   const mouse = new KeyboardMouseDevice(canvas, () => settings.get('mouse'));
   const input = new InputManager([mouse, gamepad]);
-  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast, profile: new Profile(store), guided: true });
+  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast, profile: new Profile(store), guided: true, choice: true });
   const stage = new Stage(game);
   const creator = people && new Creator(people.cast, people.wardrobe, stage, store);
   await people?.wardrobe.fetchAll();

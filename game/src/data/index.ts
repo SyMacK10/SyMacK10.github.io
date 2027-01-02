@@ -192,7 +192,7 @@ export interface SceneryDef {
 export interface ModifierDef {
   id: string;
   name: string;
-  tree: 'gravity' | 'shared';
+  tree: TreeId | 'shared';
   text: string;
   /** Has to be bought in the lab first. */
   volume?: number;
@@ -200,14 +200,24 @@ export interface ModifierDef {
   tier?: number;
 }
 
-/** One tier of the power tree. Not tied to a district. */
+/** One tier of a power tree. Not tied to a district. */
 export interface PowerDef {
   name: string;
-  verb: string;
-  maxLift: number;
-  /** Bodies lifted at once. */
-  hands: number;
   text: string;
+  /** Gravity only: the heaviest that can be lifted, and how many at once. */
+  maxLift?: number;
+  hands?: number;
+}
+
+export const TREE_IDS = ['gravity', 'time', 'elements'] as const;
+export type TreeId = (typeof TREE_IDS)[number];
+
+/** Each tree owns one verb, and fills the same four controls, one with every tier. */
+export interface TreeDef {
+  name: string;
+  verb: string;
+  text: string;
+  tiers: PowerDef[];
 }
 
 export interface LabDef {
@@ -226,7 +236,8 @@ export const PLAYER: PlayerDef = player;
 export const HEAT: HeatDef = heat;
 export const SCENERY: Record<string, SceneryDef> = scenery;
 export const DISTRICTS = [district1, district2, district3, district4] as unknown as DistrictDef[];
-export const POWERS: PowerDef[] = powers;
+export const TREES: Record<TreeId, TreeDef> = powers;
+export const TOP_TIER = 4;
 export const LAB: LabDef[] = lab;
 export const STORY = story;
 export const MODIFIERS: ModifierDef[] = modifiers as ModifierDef[];

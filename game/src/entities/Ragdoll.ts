@@ -7,7 +7,7 @@ import { PhysicsShapeCapsule, type PhysicsShape } from '@babylonjs/core/Physics/
 import type { Scene } from '@babylonjs/core/scene';
 import type { Pose, Rig } from '../anim/Rig';
 import { COLLIDES, Layer, type PhysicsWorld } from '../physics/PhysicsWorld';
-import type { Entity } from './Entity';
+import { rescale, type Entity } from './Entity';
 
 interface PartDef {
   bone: string;
@@ -87,6 +87,14 @@ export class Ragdoll {
 
   setVelocity(v: Vector3): void {
     for (const p of this.parts) p.body.setLinearVelocity(v);
+  }
+
+  /** Time runs at `pace` from now on, `k` times as fast as before. */
+  setPace(pace: number, k: number): void {
+    for (const p of this.parts) {
+      if (k !== 1) rescale(p.body, k);
+      p.body.setGravityFactor(pace * pace);
+    }
   }
 
   /** Read the bodies back into bone rotations relative to the torso. */

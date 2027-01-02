@@ -10,7 +10,9 @@ export type ModifierId =
   | 'crush' | 'volatile' | 'ricochet' | 'echo' | 'well' | 'hang' | 'slip' | 'soak'
   | 'siphon' | 'bowl' | 'reflect' | 'cool'
   | 'meteor' | 'boomerang' | 'shatter' | 'spike' | 'aftershock' | 'mirror' | 'undertow' | 'tow'
-  | 'wind' | 'updraft' | 'breaker' | 'blink';
+  | 'wind' | 'updraft' | 'breaker' | 'blink'
+  | 'haste' | 'deflect' | 'second' | 'interest' | 'overtime' | 'collapse' | 'devil' | 'rewind'
+  | 'twin' | 'rain' | 'ember' | 'wildfire' | 'conduct' | 'bath' | 'slick' | 'trail';
 
 const CRUSH_TIME = 1.5;
 const CRUSH = { radius: 5, damage: 120 };
@@ -30,6 +32,9 @@ const TOW = { range: 2, weight: 100, share: 0.85 };
 const WIND = { radius: 10, damage: 60, health: 35 };
 const BREAKER = 15;
 const BLINK = { time: 0.9, speed: 0.35 };
+/** How far back it goes, and how often that is written down. */
+const REWIND = { seconds: 4, every: 0.25, least: 0.5 };
+const TRAIL = { radius: 1.6, seconds: 5 };
 /** Where a boomerang ends up, in front of the player. */
 const RETURN_REACH = 2.5;
 const BOWL = { range: 1.6, weight: 200, speed: 11 };
@@ -62,15 +67,22 @@ export class Modifiers {
     events.on('gate', () => {
       if (this.has('breaker')) game.player.heal(BREAKER);
     });
+    events.on('dodge', ({ point }) => {
+      if (this.has('trail')) game.ground.add(game.attunement.now, point, TRAIL.radius, TRAIL.seconds);
+    });
     game.projectiles.onDodged = () => {
       if (this.has('blink')) this.blink = BLINK.time;
     };
-    game.player.onFatal = () => this.secondWind();
+    game.player.onFatal = () => this.secondWind() || this.rewind();
   }
 
   private soaked = 1;
   private blink = 0;
   private winded = false;
+  private rewound = false;
+  /** Where the player was, newest last. */
+  private past: { at: Vector3; health: number }[] = [];
+  private sinceNoted = 0;
   private relief = 0;
 
   /** How fast time runs. */
@@ -100,7 +112,8 @@ export class Modifiers {
   clear(): void {
     this.active.clear();
     this.blink = 0;
-    this.winded = false;
+    this.winded = this.rewound = false;
+    this.past = [];
     this.relief = 0;
     this.bounces = [];
     this.slip = 0;
@@ -110,7 +123,8 @@ export class Modifiers {
 
   /** A new district: what works once in each works again. */
   refresh(): void {
-    this.winded = false;
+    this.winded = this.rewound = false;
+    this.past = [];
     this.bounces = [];
   }
 
@@ -121,6 +135,7 @@ export class Modifiers {
     this.blink = Math.max(0, this.blink - dt / BLINK.speed);
     if (this.relief > 0) player.heal(this.relief);
     this.relief = 0;
+    if (this.has('rewind')) this.note(dt);
     player.airLift = this.has('updraft');
     if (this.has('tow')) this.tow();
     player.maxFall = this.has('hang') && grab.held ? HANG_FALL : Infinity;
@@ -170,6 +185,29 @@ export class Modifiers {
     // On the next step, once the hit has been counted.
     this.relief = WIND.health;
     blasts.add({ point: player.position, radius: WIND.radius, damage: WIND.damage, push: 20, color: 'gravity' });
+    return true;
+  }
+
+  private note(dt: number): void {
+    this.sinceNoted += dt;
+    if (this.sinceNoted < REWIND.every) return;
+    this.sinceNoted = 0;
+    const { player } = this.game;
+    this.past.push({ at: player.position.clone(), health: player.health });
+    if (this.past.length > REWIND.seconds / REWIND.every) this.past.shift();
+  }
+
+  private rewind(): boolean {
+    const [then] = this.past;
+    if (!this.has('rewind') || this.rewound || !then) return false;
+    this.rewound = true;
+    const { player, events } = this.game;
+    const from = player.position.clone();
+    // Never to the brink of the same death.
+    player.restore(then.at, 1);
+    this.relief = Math.max(then.health, player.maxHealth * REWIND.least) - 1;
+    this.past = [];
+    events.emit('rewind', { from, to: then.at.clone() });
     return true;
   }
 

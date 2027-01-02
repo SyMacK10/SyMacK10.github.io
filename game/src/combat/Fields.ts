@@ -19,25 +19,29 @@ interface Field {
   center: Vector3;
 }
 
-/** Bubbles in which the player's powers do not work. */
+/** Bubbles in which something is not as it is outside: the player's powers do not work, or time runs slower. */
 export class Fields {
   private readonly live = new Map<unknown, Field>();
   private readonly shell: StandardMaterial;
   private readonly rim: StandardMaterial;
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    color = new Color3(1, 0.22, 0.2),
+    name = 'field',
+  ) {
     const material = (name: string, alpha: number) => {
       const m = new StandardMaterial(name, scene);
       m.disableLighting = true;
-      m.emissiveColor = new Color3(1, 0.22, 0.2);
+      m.emissiveColor = color;
       m.alpha = alpha;
       m.transparencyMode = Material.MATERIAL_ALPHABLEND;
       m.backFaceCulling = false;
       m.disableDepthWrite = true;
       return m;
     };
-    this.shell = material('field-shell', 0.1);
-    this.rim = material('field-rim', 0.7);
+    this.shell = material(`${name}-shell`, 0.1);
+    this.rim = material(`${name}-rim`, 0.7);
   }
 
   /** Keep `owner`'s field at this place and size; a radius of 0 lets it fade. */

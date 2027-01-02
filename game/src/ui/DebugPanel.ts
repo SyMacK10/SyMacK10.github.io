@@ -1,5 +1,5 @@
 import { TUNING_DEFS, TUNING_KEYS, type Tuning } from '../core/tuning';
-import { DISTRICTS, MODIFIERS } from '../data';
+import { DISTRICTS, MODIFIERS, TREE_IDS } from '../data';
 import type { Game } from '../Game';
 import { EFFECT_IDS, EFFECTS, type Effect } from '../render/quality';
 
@@ -68,10 +68,11 @@ export class DebugPanel {
     this.button('Spawn 20 enemies + 150 props', () => game.spawnStress(20, 150));
     this.button('Break the gate locks', () => game.day?.breakLocks());
     this.button('Random modifier', () => {
-      const left = MODIFIERS.filter((m) => !game.modifiers.list.includes(m));
+      const left = MODIFIERS.filter((m) => (m.tree === 'shared' || m.tree === game.tree) && !game.modifiers.list.includes(m));
       if (left.length > 0) game.modifiers.add(left[Math.floor(Math.random() * left.length)].id);
     });
     this.button('Heat to 100', () => game.day?.heat.add(100));
+    this.button('Next power tree', () => game.setTree(TREE_IDS[(TREE_IDS.indexOf(game.tree) + 1) % TREE_IDS.length]));
     this.button('Next power tier', () => game.setTier(game.tier + 1));
     this.button('Skip to the next district', () => {
       const { run } = game;

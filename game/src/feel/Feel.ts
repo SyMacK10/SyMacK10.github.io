@@ -8,6 +8,7 @@ const FULL_IMPULSE = 1600;
 const SHAKE_RANGE = 35;
 const STOP_MIN = 0.03;
 const STOP_MAX = 0.1;
+const STOP_STRIKE = 0.05;
 /** Gap between hit-stops, so a crate tumbling through a pile does not stutter. */
 const STOP_COOLDOWN = 0.18;
 
@@ -34,6 +35,14 @@ export class Feel {
     };
     events.on('thud', (e) => quake(e.point, e.strength * 0.9));
     events.on('blast', (e) => quake(e.point, e.color === 'gravity' ? 0.45 : 0.75));
+    events.on('strike', (e) => {
+      camera.addShake(e.heavy ? 0.28 : 0.09);
+      if (!e.heavy || this.cooldown > 0) return;
+      this.stop = STOP_STRIKE;
+      this.cooldown = this.stop + STOP_COOLDOWN;
+    });
+    events.on('timestop', () => camera.addShake(0.35));
+    events.on('reaction', (e) => quake(e.point, 0.35));
     events.on('shove', () => camera.addShake(0.25));
     events.on('singularity', (e) => camera.addShake(e.on ? 0.5 : 0.7));
     events.on('train', ({ at }) => camera.addShake(at ? 0.12 : 0.3));

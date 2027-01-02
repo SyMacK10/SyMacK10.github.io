@@ -53,6 +53,9 @@ canvas {
     0 0 0 6px transparent,
     0 0 0 7.5px #ffd933;
 }
+#reticle[data-state='element'] {
+  background: var(--tone);
+}
 #reticle[data-state='heavy'] {
   background: #8c8c99;
 }
@@ -209,6 +212,7 @@ canvas {
   background: rgb(111 208 140 / 0.6);
 }
 #pick,
+#tree,
 #over,
 #tier,
 #lab {
@@ -222,6 +226,7 @@ canvas {
   background: rgb(15 17 22 / 0.72);
 }
 #pick h2,
+#tree h2,
 #over h2,
 #tier h2,
 #lab h2 {
@@ -229,13 +234,13 @@ canvas {
   font-size: clamp(28px, 4.5vw, 48px);
   line-height: 1.1;
 }
-#cards {
+:is(#cards, #trees) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 260px);
   gap: 16px;
 }
-#cards section {
+:is(#cards, #trees) section {
   display: grid;
   align-content: start;
   gap: 8px;
@@ -246,33 +251,46 @@ canvas {
   border-radius: 6px;
   transition: transform 90ms ease-out;
 }
-#cards section[data-tree='gravity'] {
+[data-tree='gravity'] {
   --tone: #b98bff;
 }
-#cards section[data-tree='shared'] {
+[data-tree='time'] {
+  --tone: #61e0ff;
+}
+[data-tree='elements'] {
+  --tone: #ff9447;
+}
+#hud[data-tree='elements'][data-element='water'] {
+  --tone: #6fb4ff;
+}
+#hud[data-tree='elements'][data-element='storm'] {
+  --tone: #dfe8ff;
+}
+[data-tree='shared'] {
   --tone: #ffd933;
 }
-#cards section[data-on] {
+:is(#cards, #trees) section[data-on] {
   background: #30364a;
   border-color: var(--tone);
   transform: translateY(-6px);
 }
-#cards small {
+:is(#cards, #trees) small {
   color: var(--tone);
   font-size: 13px;
   font-weight: 700;
 }
-#cards h3 {
+:is(#cards, #trees) h3 {
   margin: 0;
   font-size: 22px;
   line-height: 1.15;
 }
-#cards p {
+:is(#cards, #trees) p {
   margin: 0;
   font-size: 16px;
   line-height: 1.4;
 }
 #pick-hint,
+#tree-hint,
 #over-hint,
 #tier-hint,
 #lab-hint {
@@ -439,7 +457,7 @@ canvas {
   position: absolute;
   inset: 0;
   transform-origin: bottom;
-  background: rgb(150 100 240 / 0.45);
+  background: color-mix(in srgb, var(--tone) 45%, transparent);
 }
 #slots i ~ div {
   position: relative;
@@ -532,14 +550,14 @@ canvas {
     grid-row: 2;
   }
 
-  #cards section {
+  :is(#cards, #trees) section {
     min-height: 0;
     padding: 12px;
   }
-  #cards h3 {
+  :is(#cards, #trees) h3 {
     font-size: 18px;
   }
-  #cards p {
+  :is(#cards, #trees) p {
     font-size: 14px;
   }
 }
@@ -547,7 +565,7 @@ canvas {
   #pointer::before {
     animation: none;
   }
-  #cards section {
+  :is(#cards, #trees) section {
     transition: none;
   }
 }
@@ -968,4 +986,43 @@ canvas {
   place-items: center;
   padding: 24px;
   background: #0f1116;
+}
+
+#trees ol {
+  margin: 6px 0 0;
+  padding: 10px 0 0 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+#trees li::marker {
+  color: var(--tone);
+  font-weight: 700;
+}
+#element {
+  align-self: center;
+  padding-left: 6px;
+  font-weight: 700;
+  color: var(--tone);
+  text-shadow: 0 1px 3px rgb(15 17 22 / 0.9);
+}
+/* Slow or stopped time, without which one could not tell why nobody shoots. */
+#veil {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  background: radial-gradient(ellipse at center, transparent 42%, rgb(40 130 170 / 0.42) 100%);
+}
+#veil[data-on='slow'] {
+  opacity: 0.7;
+}
+#veil[data-on='stop'] {
+  opacity: 1;
+}
+body:has(#veil[data-on='slow']) #game {
+  filter: saturate(0.7);
+}
+body:has(#veil[data-on='stop']) #game {
+  filter: saturate(0.3) contrast(1.06);
 }

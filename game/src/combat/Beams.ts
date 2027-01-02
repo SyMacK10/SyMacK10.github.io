@@ -11,6 +11,7 @@ const COLORS = {
   shot: [new Color3(1, 0.85, 0.7), 0.95],
   link: [new Color3(1, 0.4, 0.3), 0.5],
   pull: [new Color3(0.7, 0.42, 1), 0.85],
+  arc: [new Color3(0.86, 0.93, 1), 0.95],
 } satisfies Record<string, [Color3, number]>;
 export type BeamColor = keyof typeof COLORS;
 

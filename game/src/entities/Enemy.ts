@@ -32,6 +32,8 @@ export interface EnemyContext {
   fields: Fields;
   /** Limits how many enemies fire at once, so a crowd is survivable. */
   requestShot(): boolean;
+  /** Whether whoever is at this spot cannot be made out. */
+  hides: (p: Vector3) => boolean;
   /** Give `enemy` something to hide behind. */
   arm(enemy: Enemy, type: string): Shield;
   /** Ask for reinforcements; false if there are plenty already. */
@@ -86,6 +88,8 @@ export abstract class Enemy extends Entity {
   protected faceYaw = 0;
   private readonly scene: Scene;
   private timer = 0;
+  private stun = 0;
+  private dazzled = 0;
   private sightTimer = Math.random() * SIGHT_INTERVAL;
   private ragdoll: Ragdoll | null = null;
   private stuck = 0;
@@ -149,7 +153,7 @@ export abstract class Enemy extends Entity {
     if (this.state !== 'stand') return;
     const away = this.position.subtract(from);
     away.y = 0;
-    this.body.setLinearVelocity(this.velocity().add(away.normalize().scaleInPlace(Math.min(7, impulse / this.mass))));
+    this.setOwnVelocity(this.ownVelocity().add(away.normalize().scaleInPlace(Math.min(7, impulse / this.mass))));
     this.look?.animator.overlay('blockHit', { restart: true });
   }
 
@@ -171,7 +175,7 @@ export abstract class Enemy extends Entity {
 
   override launch(velocity: Vector3, curve: Vector3, curveTime: number): void {
     super.launch(velocity, curve, curveTime);
-    this.ragdoll?.setVelocity(velocity);
+    this.ragdoll?.setVelocity(velocity.scale(this.pace));
   }
 
   /** Fall in from above. */
@@ -188,6 +192,29 @@ export abstract class Enemy extends Entity {
     this.timer = this.def.recoverDelay;
   }
 
+  /** Out of step for a moment: whatever it was about to do, it does not. */
+  flinch(seconds: number): void {
+    if (this.state !== 'stand') return;
+    this.stun = Math.max(this.stun, seconds);
+    this.windup = 0;
+    this.waits = false;
+  }
+
+  get stunned(): boolean {
+    return this.stun > 0 && this.state === 'stand';
+  }
+
+  /** Cannot see for a while. */
+  blind(seconds: number): void {
+    this.dazzled = Math.max(this.dazzled, seconds);
+  }
+
+  override setPace(pace: number): void {
+    if (pace === this.pace) return;
+    this.ragdoll?.setPace(pace, pace / this.pace);
+    super.setPace(pace);
+  }
+
   /** Pull hands towards a point: something is being held on to. */
   reach(point: Vector3): void {
     this.ragdoll?.reach(point);
@@ -200,7 +227,7 @@ export abstract class Enemy extends Entity {
     this.timer = this.def.corpseTime;
     // Without a weight it can no longer be grabbed. The body keeps the mass it already has.
     this.weight = undefined;
-    this.body.setGravityFactor(1);
+    this.body.setGravityFactor(this.pace * this.pace);
     // Corpses do not get underfoot, but one in flight still hits what it was thrown at.
     this.layer = Layer.Limb;
     if (!this.thrown) this.setLayer(this.layer);
@@ -225,7 +252,15 @@ export abstract class Enemy extends Entity {
         if (this.timer <= 0) this.state = 'stand';
         break;
       default:
-        this.watch(dt, ctx.player);
+        this.watch(dt, ctx);
+        if (this.stun > 0) {
+          this.stun -= dt;
+          this.wish.setAll(0);
+          this.steer(dt, this.yaw());
+          this.look?.animator.overlay(null);
+          this.look?.animator.play('hit', { speed: 0.8 });
+          break;
+        }
         if (this.waits && this.onPost(ctx.player)) this.steer(dt, this.yaw());
         else this.fight(dt, ctx);
         this.animate();
@@ -287,7 +322,7 @@ export abstract class Enemy extends Entity {
   /** Accelerate towards `wish` and turn to face `yaw`, no faster than this kind of enemy can. */
   protected steer(dt: number, yaw: number, speed = this.def.moveSpeed): void {
     const def = this.def;
-    const v = this.velocity(this.v);
+    const v = this.ownVelocity(this.v);
     // In the air there is nothing to push against.
     const grip = Math.abs(v.y) > 3 ? 0.1 : 1;
     const step = def.acceleration * grip * dt;
@@ -297,13 +332,13 @@ export abstract class Enemy extends Entity {
     const k = gap > step ? step / gap : 1;
     v.x += ax * k;
     v.z += az * k;
-    this.body.setLinearVelocity(v);
+    this.setOwnVelocity(v);
     this.turn(yaw);
   }
 
   protected turn(yaw: number): void {
     const rate = this.def.turnSpeed;
-    this.body.setAngularVelocity(new Vector3(0, clamp(wrapAngle(yaw - this.yaw()) * 10, -rate, rate), 0));
+    this.body.setAngularVelocity(new Vector3(0, clamp(wrapAngle(yaw - this.yaw()) * 10, -rate, rate) * this.pace, 0));
   }
 
   /** Walk the shortest route to the player, looking where it goes until the player is in sight. */
@@ -325,11 +360,11 @@ export abstract class Enemy extends Entity {
     if (this.stuck < STUCK_TIME) return;
     this.stuck = 0;
     this.v.y = HOP_SPEED;
-    this.body.setLinearVelocity(this.v);
+    this.setOwnVelocity(this.v);
   }
 
   protected rangeTo(player: Player): number {
-    return Math.hypot(player.position.x - this.position.x, player.position.z - this.position.z);
+    return Math.hypot(player.seen.x - this.position.x, player.seen.z - this.position.z);
   }
 
   protected eye(): Vector3 {
@@ -349,7 +384,7 @@ export abstract class Enemy extends Entity {
   protected fire(ctx: EnemyContext): void {
     const { shotSpread = 0, shotSpeed = 18, shotDamage = 5, radius } = this.def;
     const from = this.eye();
-    const aim = ctx.player.position.subtract(from);
+    const aim = ctx.player.seen.subtract(from);
     const spread = () => (Math.random() - 0.5) * 2 * shotSpread * aim.length();
     aim.addInPlaceFromFloats(spread(), spread(), spread()).normalize();
     from.addInPlace(aim.scale(radius + 0.15));
@@ -358,19 +393,20 @@ export abstract class Enemy extends Entity {
 
   protected onStand(): void {}
 
-  private watch(dt: number, player: Player): void {
-    const target = player.position;
+  private watch(dt: number, { player, hides }: EnemyContext): void {
+    const target = player.seen;
+    this.dazzled = Math.max(0, this.dazzled - dt);
     this.faceYaw = Math.atan2(target.x - this.position.x, target.z - this.position.z);
     this.sightTimer -= dt;
     if (this.sightTimer <= 0) {
       this.sightTimer = SIGHT_INTERVAL;
-      this.seesPlayer = !this.physics.raycast(this.eye(), target, Layer.World);
+      this.seesPlayer = this.dazzled <= 0 && !hides(target) && !this.physics.raycast(this.eye(), target, Layer.World);
     }
   }
 
   private fall(dt: number, ctx: EnemyContext): void {
     this.timer -= dt;
-    const v = this.velocity(this.v);
+    const v = this.ownVelocity(this.v);
     this.look?.animator.play('air');
     const feet = this.position.add(new Vector3(0, -this.def.height / 2 - 0.15, 0));
     const landed = v.y > -1 && this.timer < DROP_LIMIT - 0.3;
@@ -381,7 +417,7 @@ export abstract class Enemy extends Entity {
       return;
     }
     v.set(v.x * 0.9, Math.max(v.y, -DROP_SPEED), v.z * 0.9);
-    this.body.setLinearVelocity(v);
+    this.setOwnVelocity(v);
   }
 
   private goLimp(): void {
@@ -392,6 +428,7 @@ export abstract class Enemy extends Entity {
     this.replaceShape(torsoShape(this.def, look.rig.pack.body.torso, this.scene));
     this.setRotationLocked(false);
     this.ragdoll = new Ragdoll(this.scene, this.physics, look.rig, this, this.def.scale, this.def.height / 2);
+    this.ragdoll.setPace(this.pace, 1);
     look.animator.overlay(null);
     this.limp = 0;
     this.limpFrom ??= look.rig.createPose();
@@ -406,7 +443,7 @@ export abstract class Enemy extends Entity {
   }
 
   private waitToSettle(dt: number): void {
-    const settled = this.velocity(this.v).lengthSquared() < 1;
+    const settled = this.ownVelocity(this.v).lengthSquared() < 1;
     this.timer = settled ? this.timer - dt : this.def.recoverDelay;
     if (this.timer <= 0) this.getUp();
   }

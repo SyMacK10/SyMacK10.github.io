@@ -15,7 +15,7 @@ const STOPS = Layer.World | Layer.Post | Layer.Prop | Layer.Held;
 /** Stands far off and draws a line on the player before one hard shot. Whatever stands in the line takes it. */
 export class Marksman extends Enemy {
   private cooldown: number;
-  private blind = 0;
+  private unseen = 0;
   private flash = 0;
   private readonly aim = new Vector3(0, 0, 1);
   private readonly end = new Vector3();
@@ -28,8 +28,8 @@ export class Marksman extends Enemy {
   protected override fight(dt: number, ctx: EnemyContext): void {
     const { shotWindup = 1.5, shotCooldown = 3, shootRange = 60, preferredRange } = this.def;
     const range = this.rangeTo(ctx.player);
-    this.blind = this.seesPlayer ? 0 : this.blind + dt;
-    if (this.windup <= 0 && (this.blind > PATIENCE || (range > preferredRange * 1.6 && !this.seesPlayer))) this.approach(dt, ctx);
+    this.unseen = this.seesPlayer ? 0 : this.unseen + dt;
+    if (this.windup <= 0 && (this.unseen > PATIENCE || (range > preferredRange * 1.6 && !this.seesPlayer))) this.approach(dt, ctx);
     else {
       this.wish.setAll(0);
       this.steer(dt, this.windup > 0 ? Math.atan2(this.aim.x, this.aim.z) : this.faceYaw);
@@ -47,7 +47,7 @@ export class Marksman extends Enemy {
     }
     this.windup -= dt;
     const locked = this.windup < LOCKED;
-    if (!locked) ctx.player.position.subtractToRef(from, this.aim).normalize();
+    if (!locked) ctx.player.seen.subtractToRef(from, this.aim).normalize();
     const hit = this.physics.raycast(from, from.add(this.aim.scale(REACH)), STOPS);
     this.end.copyFrom(hit?.point ?? from.add(this.aim.scale(REACH)));
     ctx.beams.show(from, this.end, locked ? 0.09 : 0.03, 'aim');

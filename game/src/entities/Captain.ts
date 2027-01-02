@@ -169,7 +169,7 @@ export class Captain extends Boss {
 
   private charge(ctx: EnemyContext, range: number): void {
     const { boss, heading } = this;
-    const v = this.velocity(this.v);
+    const v = this.ownVelocity(this.v);
     const along = v.x * heading.x + v.z * heading.z;
     const running = boss.chargeTime - this.timer2;
     if (running > 0.15 && along < boss.chargeSpeed * (1 - CRASH)) {
@@ -179,7 +179,7 @@ export class Captain extends Boss {
     }
     v.x = heading.x * boss.chargeSpeed;
     v.z = heading.z * boss.chargeSpeed;
-    this.body.setLinearVelocity(v);
+    this.setOwnVelocity(v);
     this.turn(Math.atan2(heading.x, heading.z));
     if (!this.hasHit && range < this.def.radius + ctx.player.radius + HIT_REACH) {
       this.hasHit = true;

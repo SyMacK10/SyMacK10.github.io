@@ -1,4 +1,5 @@
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Element, Lying } from '../combat/Ground';
 import type { Entity } from '../entities/Entity';
 
 export interface ImpactEvent {
@@ -17,7 +18,7 @@ export interface ImpactEvent {
   thrown: boolean;
 }
 
-export type BlastColor = 'fire' | 'gravity' | 'dust';
+export type BlastColor = 'fire' | 'gravity' | 'dust' | 'time' | 'water' | 'storm';
 
 export interface GameEvents {
   grab: { entity: Entity };
@@ -33,6 +34,27 @@ export interface GameEvents {
   shove: { point: Vector3; direction: Vector3 };
   /** Singularity began or ended. */
   singularity: { on: boolean; point: Vector3 };
+  /** A blow by hand. */
+  strike: { entity: Entity; point: Vector3; direction: Vector3; heavy: boolean };
+  /** Too quick to see, from there. */
+  dash: { from: Vector3; direction: Vector3 };
+  /** The world slows down around the player, or picks up again. */
+  tempo: { on: boolean };
+  /** A field of slow time is set down. */
+  lull: { point: Vector3; radius: number };
+  timestop: { on: boolean; point: Vector3 };
+  /** Back to where the player was a while ago. */
+  rewind: { from: Vector3; to: Vector3 };
+  /** An element leaves the hand, and lands. */
+  bolt: { point: Vector3; element: Element };
+  spill: { point: Vector3; element: Element };
+  /** Something new lies on the ground. */
+  splash: { point: Vector3; radius: number; kind: Lying };
+  /** Two elements met. */
+  reaction: { point: Vector3; radius: number; kind: 'shock' | 'steam' | 'firestorm' };
+  cataclysm: { point: Vector3 };
+  /** Another element to hand. */
+  attune: { element: Element };
   /** A train is about to come through. */
   train: { x: number; at?: Vector3 };
   /** An enemy fired. */

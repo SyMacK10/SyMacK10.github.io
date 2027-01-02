@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { clamp, clamp01 } from '../core/math';
-import { POWERS } from '../data';
+import { TOP_TIER, TREES } from '../data';
 import { Boss } from '../entities/Boss';
 import { PULLS } from '../abilities/TearLoose';
 import type { Game } from '../Game';
@@ -30,7 +30,9 @@ export class Hud {
   private readonly bannerTitle: HTMLDivElement;
   private readonly bannerText: HTMLDivElement;
   private readonly picks: HTMLDivElement;
-  private readonly slots: { root: HTMLDivElement; key: HTMLDivElement; fill: HTMLDivElement }[];
+  private readonly slots: { root: HTMLDivElement; key: HTMLDivElement; fill: HTMLDivElement; label: HTMLDivElement }[];
+  private readonly element: HTMLDivElement;
+  private readonly veil: HTMLDivElement;
   private readonly suppressed: HTMLDivElement;
   private readonly markers: HTMLDivElement[] = [];
   private readonly markerRoot: HTMLDivElement;
@@ -54,6 +56,7 @@ export class Hud {
     private readonly getFps: () => number | null,
   ) {
     this.hurt = el('div', 'hurt', root);
+    this.veil = el('div', 'veil', root);
     this.wipe = el('div', 'wipe', root);
     this.markerRoot = el('div', 'markers', root);
     this.pointer = el('div', 'pointer', root);
@@ -72,16 +75,16 @@ export class Hud {
     this.healthFill = el('div', 'health-fill', health);
 
     const slots = el('div', 'slots', root);
-    this.slots = POWERS.map(({ name }) => {
+    this.slots = Array.from({ length: TOP_TIER }, () => {
       const slot = document.createElement('div');
       const fill = document.createElement('i');
       const key = document.createElement('div');
       const label = document.createElement('div');
-      label.textContent = name;
       slot.append(fill, key, label);
       slots.append(slot);
-      return { root: slot, key, fill: fill as unknown as HTMLDivElement };
+      return { root: slot, key, label, fill: fill as unknown as HTMLDivElement };
     });
+    this.element = el('div', 'element', slots);
 
     const top = el('div', 'top', root);
     this.objective = el('div', 'objective', top);
@@ -102,24 +105,24 @@ export class Hud {
 
   update(dt: number): void {
     const { game } = this;
-    const { player, grab, input } = game;
+    const { player, input, tree } = game;
 
-    this.reticle.dataset.state = grab.held
-      ? 'held'
-      : grab.target
-        ? grab.canLift(grab.target)
-          ? 'ready'
-          : 'heavy'
-        : 'idle';
+    this.root.dataset.tree = tree;
+    this.root.dataset.element = game.attunement.now;
+    this.reticle.dataset.state = this.aim();
     this.suppressed.hidden = !game.suppressed;
-    if (game.suppressed) this.reticle.dataset.state = 'heavy';
-    this.slots.forEach(({ root, key, fill }, i) => {
+    this.veil.dataset.on = game.stop.active ? 'stop' : game.tempo.active ? 'slow' : '';
+    const { now, next, known } = game.attunement;
+    this.element.hidden = tree !== 'elements' || known < 2;
+    if (!this.element.hidden) setText(this.element, `${KEY_NAMES[input.device].turn}: ${next}`);
+    this.slots.forEach(({ root, key, fill, label }, i) => {
       const ability = game.abilities.get(i);
       root.hidden = !ability;
       if (!ability) return;
       setText(key, SLOT_LABELS[input.device][i]);
+      setText(label, tree === 'elements' && i === 0 ? `${now[0].toUpperCase()}${now.slice(1)} bolt` : TREES[tree].tiers[i].name);
       fill.style.transform = `scaleY(${ability.ready})`;
-      root.dataset.state = game.suppressed ? 'blocked' : ability.active ? 'active' : ability.ready >= 1 ? 'ready' : 'waiting';
+      root.dataset.state = game.suppressed && !ability.bare ? 'blocked' : ability.active ? 'active' : ability.ready >= 1 ? 'ready' : 'waiting';
     });
     this.healthFill.style.transform = `scaleX(${player.health / player.maxHealth})`;
     this.healthFill.dataset.low = String(player.health / player.maxHealth < 0.35);
@@ -149,6 +152,17 @@ export class Hud {
     this.root.dataset.phase = game.day?.phase ?? 'play';
     this.screens.update();
     this.updateHint();
+  }
+
+  /** What the power at hand makes of whatever is under the reticle. */
+  private aim(): string {
+    const { tree, grab, strike, suppressed } = this.game;
+    if (tree === 'time') return strike.target ? 'ready' : 'idle';
+    if (suppressed) return 'heavy';
+    if (tree === 'elements') return 'element';
+    if (grab.held) return 'held';
+    if (!grab.target) return 'idle';
+    return grab.canLift(grab.target) ? 'ready' : 'heavy';
   }
 
   private updateHint(): void {

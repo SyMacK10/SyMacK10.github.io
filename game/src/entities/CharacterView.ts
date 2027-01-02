@@ -73,17 +73,23 @@ export class CharacterView implements BodyView {
     this.rig = cast.rig;
     this.mesh = new TransformNode(model, scene);
     this.mesh.rotationQuaternion = Quaternion.Identity();
-    this.skeleton = new Skeleton(`${model}-bones`, model, scene);
-    for (const def of cast.pack.skeleton) {
-      const parent = def.parent < 0 ? null : this.skeleton.bones[def.parent];
-      const m = Matrix.Compose(Vector3.One(), Quaternion.FromArray(def.rotation), Vector3.FromArray(def.position));
-      new Bone(def.name, this.skeleton, parent, m);
-    }
+    this.skeleton = this.bones(`${model}-bones`);
     this.texture = cast.look(model) ? model : undefined;
     this.material = materials.palette(`${model}-mat`, model, this.texture);
     this.skin = this.attach(skinned(scene, `${model}-skin`, cast.geometry(model)), this.material);
     this.animator = new Animator(this.rig, this.rig.below('spine'));
     this.applyPose(this.animator.pose);
+  }
+
+  /** A set of bones of its own, as the body was made. */
+  bones(name: string): Skeleton {
+    const skeleton = new Skeleton(name, name, this.scene);
+    for (const def of this.cast.pack.skeleton) {
+      const parent = def.parent < 0 ? null : skeleton.bones[def.parent];
+      const m = Matrix.Compose(Vector3.One(), Quaternion.FromArray(def.rotation), Vector3.FromArray(def.position));
+      new Bone(def.name, skeleton, parent, m);
+    }
+    return skeleton;
   }
 
   /** `feet` is how far the soles are below the node. */
