@@ -7,18 +7,41 @@ import { Enemy } from '../entities/Enemy';
 import type { Game } from '../Game';
 import { COLLIDES, Layer } from '../physics/PhysicsWorld';
 import type { Glow } from './dressing';
+import type { Ledge } from './Place';
 import { RAILCAR } from './models';
 import { ends, type Grid } from './streets';
 import { RAIL } from './rail';
 
-/** Seconds into the day when each track's first train enters, and how long until the next. */
-const TIMETABLE = [
-  { way: 1, first: 1, every: 47 },
-  { way: -1, first: 24, every: 53 },
-] as const;
+/** One track: which way its trains go, where it lies, when in the day the first one enters, and how long until the next. */
+export interface Track {
+  way: 1 | -1;
+  z: number;
+  first: number;
+  every: number;
+}
+/** All tracks of a place run along x. */
+export interface Rails {
+  /** Top of the rails. */
+  top: number;
+  tracks: readonly Track[];
+  /** Where trains come from and go to. */
+  west: number;
+  east: number;
+  /** Metres a second. */
+  speed: number;
+  /** What comes first, and what follows. All are as long as a railcar. */
+  cars?: readonly [first: string, rest: string];
+}
+
+/** The line over the first side street. */
+export function elevated(grid: Grid): Rails {
+  const { west, east } = ends(grid);
+  const [south, north] = RAIL.tracks;
+  return { top: RAIL.top, west, east, speed: 13, tracks: [{ way: 1, z: south, first: 1, every: 47 }, { way: -1, z: north, first: 24, every: 53 }] };
+}
+
 const CARS = 4;
 const PITCH = RAILCAR.length + 0.5;
-const SPEED = 13;
 /** This far from the player it sounds its horn. */
 const HEARD = 75;
 /** Seconds that a train stands at a platform, and how hard it brakes before. */
@@ -26,15 +49,6 @@ const STAY = 11;
 const BRAKE = 2.6;
 const DAMAGE = 450;
 const PLAYER_DAMAGE = 42;
-
-export interface Platform {
-  x0: number;
-  x1: number;
-  /** Towards the track. */
-  edge: number;
-  back: number;
-  top: number;
-}
 
 interface Carriage {
   view: BodyView;
@@ -51,24 +65,26 @@ interface Train {
   stands: number;
 }
 
-/** Trains overhead, by the clock. Nobody up there gets out of their way in time without knowing it. */
+/** Trains by the clock. Nobody on the track gets out of their way in time without knowing it. */
 export class Railway {
-  private readonly trains: (Train | null)[] = [null, null];
-  private readonly next: number[] = TIMETABLE.map((t) => t.first);
+  private readonly trains: (Train | null)[];
+  private readonly next: number[];
   private readonly shape: PhysicsShapeBox;
   private time = 0;
   /** Trains on the first track stop here, if anywhere. */
-  private platform: Platform | null = null;
+  private platform: Ledge | null = null;
   /** Where each track begins and ends, along its own way. */
   private readonly runs: { from: number; to: number }[];
 
   constructor(
     private readonly game: Game,
-    grid: Grid,
+    private readonly rails: Rails,
   ) {
-    const { west, east } = ends(grid);
+    const { west, east, tracks } = rails;
     const spare = (CARS * PITCH) / 2;
-    this.runs = TIMETABLE.map(({ way }) => (way > 0 ? { from: west - spare, to: east + spare } : { from: -east - spare, to: -west + spare }));
+    this.trains = tracks.map(() => null);
+    this.next = tracks.map((t) => t.first);
+    this.runs = tracks.map(({ way }) => (way > 0 ? { from: west - spare, to: east + spare } : { from: -east - spare, to: -west + spare }));
     const { width, height, length } = RAILCAR;
     this.shape = new PhysicsShapeBox(new Vector3(0, height / 2 + 0.2, 0), Quaternion.Identity(), new Vector3(width, height - 0.4, length), game.scene);
     this.shape.filterMembershipMask = Layer.Giant;
@@ -77,7 +93,7 @@ export class Railway {
 
   update(dt: number): void {
     this.time += dt;
-    TIMETABLE.forEach(({ way, every }, i) => {
+    this.rails.tracks.forEach(({ way, every }, i) => {
       let train = this.trains[i];
       if (!train && this.time >= this.next[i]) {
         train = this.trains[i] = this.enter(i);
@@ -89,7 +105,7 @@ export class Railway {
       const { x } = this.game.player.position;
       if (!train.heard && train.s > x * way - HEARD) {
         train.heard = true;
-        this.game.events.emit('train', { x: 0, at: new Vector3(x, RAIL.top, RAIL.tracks[i]) });
+        this.game.events.emit('train', { x: 0, at: new Vector3(x, this.rails.top, this.rails.tracks[i].z) });
       }
       train.carriages.forEach(({ body }, k) => body.setTargetTransform(this.place(i, train.s - k * PITCH), this.heading(way)));
       this.strike(i, train);
@@ -105,7 +121,7 @@ export class Railway {
   }
 
   /** From now on the next train on the track beside it stops at this platform. */
-  stopAt(platform: Platform): void {
+  stopAt(platform: Ledge): void {
     this.platform = platform;
   }
 
@@ -124,34 +140,34 @@ export class Railway {
     const train = this.trains[0];
     const { from } = this.runs[0];
     // Braking from full speed takes twice as long as driving on.
-    const slow = SPEED / BRAKE / 2;
-    if (train && train.s <= this.halt + 0.01 && train.stands > 0) return { waits: train.speed === 0, next: (this.halt - train.s) / SPEED + slow };
-    return { waits: false, next: Math.max(0, this.next[0] - this.time) + (this.halt - from) / SPEED + slow };
+    const slow = this.rails.speed / BRAKE / 2;
+    if (train && train.s <= this.halt + 0.01 && train.stands > 0) return { waits: train.speed === 0, next: (this.halt - train.s) / this.rails.speed + slow };
+    return { waits: false, next: Math.max(0, this.next[0] - this.time) + (this.halt - from) / this.rails.speed + slow };
   }
 
   /** Whether someone here can step on board. */
   boards(p: Vector3): boolean {
     const { platform } = this;
     if (!platform || !this.due.waits) return false;
-    return p.x > platform.x0 && p.x < platform.x1 && p.z > platform.back && p.z < RAIL.tracks[0] + RAILCAR.width / 2 && p.y > platform.top - 0.2 && p.y < platform.top + RAILCAR.height;
+    return p.x > platform.x0 && p.x < platform.x1 && p.z > platform.back && p.z < this.rails.tracks[0].z + RAILCAR.width / 2 && p.y > platform.top - 0.2 && p.y < platform.top + RAILCAR.height;
   }
 
   private roll(track: number, train: Train, dt: number): void {
     const left = track === 0 ? this.halt - train.s : Infinity;
     // Too late to stop for what is already half past.
-    const stops = train.stands > 0 && left >= -0.01 && (left > (SPEED * SPEED) / (2 * BRAKE) - 1 || train.speed < SPEED);
-    if (!stops) train.speed = Math.min(SPEED, train.speed + BRAKE * dt);
+    const stops = train.stands > 0 && left >= -0.01 && (left > (this.rails.speed * this.rails.speed) / (2 * BRAKE) - 1 || train.speed < this.rails.speed);
+    if (!stops) train.speed = Math.min(this.rails.speed, train.speed + BRAKE * dt);
     else if (left < 0.02) {
       train.speed = 0;
       train.stands -= dt;
-    } else train.speed = Math.min(SPEED, Math.sqrt(2 * BRAKE * left) + 0.02);
+    } else train.speed = Math.min(this.rails.speed, Math.sqrt(2 * BRAKE * left) + 0.02);
     train.s += Math.min(train.speed * dt, stops ? Math.max(0, left) : Infinity);
   }
 
   shine(out: Glow[]): void {
     this.trains.forEach((train, i) => {
       if (!train) return;
-      const { way } = TIMETABLE[i];
+      const { way } = this.rails.tracks[i];
       const at = this.place(i, train.s + RAILCAR.length / 2);
       for (const dz of [-1, 1]) out.push({ at: [at.x, at.y + 0.96, at.z + dz], color: '#fff2da', size: 5, strength: 0.9, way: [way, 0, 0] });
     });
@@ -163,7 +179,7 @@ export class Railway {
   }
 
   private place(track: number, s: number): Vector3 {
-    return new Vector3(s * TIMETABLE[track].way, RAIL.top, RAIL.tracks[track]);
+    return new Vector3(s * this.rails.tracks[track].way, this.rails.top, this.rails.tracks[track].z);
   }
 
   private heading(way: number): Quaternion {
@@ -174,27 +190,28 @@ export class Railway {
     const { scene, views } = this.game;
     const s = this.runs[track].from;
     const carriages = Array.from({ length: CARS }, (_, k) => {
-      const view = views.prop('railcar', { model: 'railcar' }, this.place(track, s - k * PITCH));
-      view.mesh.rotationQuaternion = this.heading(TIMETABLE[track].way);
+      const model = (this.rails.cars ?? ['railcar', 'railcar'])[k === 0 ? 0 : 1];
+      const view = views.prop(model, { model }, this.place(track, s - k * PITCH));
+      view.mesh.rotationQuaternion = this.heading(this.rails.tracks[track].way);
       view.mesh.computeWorldMatrix(true);
       const body = new PhysicsBody(view.mesh, PhysicsMotionType.ANIMATED, false, scene);
       body.shape = this.shape;
       return { view, body };
     });
-    return { carriages, s, heard: false, hit: new Set(), speed: SPEED, stands: STAY };
+    return { carriages, s, heard: false, hit: new Set(), speed: this.rails.speed, stands: STAY };
   }
 
   private strike(track: number, train: Train): void {
     // It pushes nobody over while it stands.
     if (train.speed < 1) return;
     const { game } = this;
-    const { way } = TIMETABLE[track];
-    const z = RAIL.tracks[track];
+    const { way } = this.rails.tracks[track];
+    const z = this.rails.tracks[track].z;
     const head = train.s + RAILCAR.length / 2;
     const tail = train.s - (CARS - 0.5) * PITCH;
     const within = (p: Vector3, reach: number) => {
       const s = p.x * way;
-      return s < head + 0.5 && s > tail && Math.abs(p.z - z) < RAILCAR.width / 2 + reach && p.y > RAIL.top - 0.2 && p.y < RAIL.top + RAILCAR.height + reach;
+      return s < head + 0.5 && s > tail && Math.abs(p.z - z) < RAILCAR.width / 2 + reach && p.y > this.rails.top - 0.2 && p.y < this.rails.top + RAILCAR.height + reach;
     };
     for (const e of [...game.entities.all]) {
       if (train.hit.has(e) || e.disposed || e.held || e.mass > 2000 || !within(e.position, 0.4)) continue;

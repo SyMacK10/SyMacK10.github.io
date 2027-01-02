@@ -3,9 +3,88 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { seeded } from '../core/random';
 import { crossings, ends, STREETS, type Grid } from './streets';
 
-/** What a piece of ground is, for the shader: kept where a colour's transparency would be. */
-const KIND = { road: 0, paint: 0.5, walk: 1 };
-type Kind = keyof typeof KIND;
+/** What a piece of ground is, for the shader: kept where a colour's transparency would be. From `water` on, only where there is some. */
+const KIND = { road: 0, paint: 0.5, walk: 1, water: 2, tile: 3, wall: 4, gravel: 5 };
+export type Kind = keyof typeof KIND;
+
+/** Metres from one corner to the next where light is worked out. */
+const FINE = 2;
+
+/** Surfaces of one place, all drawn as one. */
+export class Ground {
+  private readonly out = { positions: [] as number[], normals: [] as number[], colors: [] as number[], indices: [] as number[] };
+
+  /** `light`: how much falls on a point that faces some way, where lamps are all the light there is. */
+  constructor(private readonly light?: (at: number[], normal: number[]) => number[]) {}
+
+  /** Corners go round clockwise, seen from the side that shows. */
+  piece(corners: number[][], normal: number[], hex: string, kind: Kind): this {
+    const { positions, normals, colors, indices } = this.out;
+    const start = positions.length / 3;
+    const c = Color3.FromHexString(hex).toLinearSpace();
+    for (const p of corners) {
+      const [r, g, b] = this.light?.(p, normal) ?? [1, 1, 1];
+      positions.push(...p);
+      normals.push(...normal);
+      colors.push(c.r * r, c.g * g, c.b * b, KIND[kind]);
+    }
+    for (let i = 2; i < corners.length; i++) indices.push(start, start + i, start + i - 1);
+    return this;
+  }
+
+  flat(x0: number, z0: number, x1: number, z1: number, y: number, hex: string, kind: Kind): this {
+    for (const [a, b] of this.cuts(x0, x1)) for (const [c, d] of this.cuts(z0, z1)) this.piece([[a, y, c], [a, y, d], [b, y, d], [b, y, c]], [0, 1, 0], hex, kind);
+    return this;
+  }
+
+  /** The same seen from below. */
+  ceiling(x0: number, z0: number, x1: number, z1: number, y: number, hex: string, kind: Kind): this {
+    for (const [a, b] of this.cuts(x0, x1)) for (const [c, d] of this.cuts(z0, z1)) this.piece([[a, y, c], [b, y, c], [b, y, d], [a, y, d]], [0, -1, 0], hex, kind);
+    return this;
+  }
+
+  /** Light only changes from corner to corner, so there have to be enough of them. */
+  private cuts(from: number, to: number): [number, number][] {
+    if (!this.light) return [[from, to]];
+    const at = [from];
+    for (let v = (Math.floor(from / FINE) + 1) * FINE; v < to - 0.01; v += FINE) if (v > from + 0.01) at.push(v);
+    return at.map((v, i): [number, number] => [v, at[i + 1] ?? to]);
+  }
+
+  /** From the ground up between two points. It shows to whoever has the first on their left. */
+  upright(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, hex: string, kind: Kind): this {
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const [dx, dz] = [(x1 - x0) / length, (z1 - z0) / length];
+    const along = Math.abs(dx) > 0.5 ? x0 * dx : z0 * dz;
+    for (const [p, q] of this.cuts(along, along + length)) {
+      const [a, b] = [p - along, q - along];
+      for (const [c, d] of this.cuts(y0, y1)) {
+        this.piece([[x0 + dx * a, c, z0 + dz * a], [x0 + dx * a, d, z0 + dz * a], [x0 + dx * b, d, z0 + dz * b], [x0 + dx * b, c, z0 + dz * b]], [dz, 0, -dx], hex, kind);
+      }
+    }
+    return this;
+  }
+
+  join(other: Ground): this {
+    const { positions, normals, colors, indices } = this.out;
+    const start = positions.length / 3;
+    for (const v of other.out.positions) positions.push(v);
+    for (const v of other.out.normals) normals.push(v);
+    for (const v of other.out.colors) colors.push(v);
+    for (const i of other.out.indices) indices.push(start + i);
+    return this;
+  }
+
+  build(): VertexData {
+    const { positions, normals, colors, indices } = this.out;
+    const data = new VertexData();
+    data.positions = Float32Array.from(positions);
+    data.normals = Float32Array.from(normals);
+    data.colors = Float32Array.from(colors);
+    data.indices = Uint32Array.from(indices);
+    return data;
+  }
+}
 
 const ASPHALT = '#4a4c50';
 const PATCH = '#3c3e42';
@@ -14,34 +93,43 @@ const CURB = '#a3a19b';
 const WHITE = '#c9c9c4';
 const YELLOW = '#c79a32';
 const IRON = '#2c2c2e';
+const WATER = '#1d2f2c';
+const QUAY = '#7d776b';
+/** Height of the river. */
+export const RIVER = -5.2;
 /** Paint lies this far above the asphalt, so that the two do not fight over a pixel. */
 const LIFT = 0.008;
 
 /** Roads, pavements and everything painted on them. */
 export function layGround(grid: Grid): VertexData {
-  const out = { positions: [] as number[], normals: [] as number[], colors: [] as number[], indices: [] as number[] };
+  const ground = new Ground();
   const { curbX, curbZ, curb, avenue, street } = STREETS;
-  const { avenues, streets } = grid;
-
-  const piece = (corners: number[][], normal: number[], hex: string, kind: Kind) => {
-    const start = out.positions.length / 3;
-    const c = Color3.FromHexString(hex).toLinearSpace();
-    for (const p of corners) {
-      out.positions.push(...p);
-      out.normals.push(...normal);
-      out.colors.push(c.r, c.g, c.b, KIND[kind]);
-    }
-    for (let i = 2; i < corners.length; i++) out.indices.push(start, start + i, start + i - 1);
-  };
-  const flat = (x0: number, z0: number, x1: number, z1: number, y: number, hex: string, kind: Kind) =>
-    piece([[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]], [0, 1, 0], hex, kind);
+  const { avenues, streets, river } = grid;
+  const piece = ground.piece.bind(ground);
+  const flat = ground.flat.bind(ground);
   const around = (x: number, z: number, r: number, hex: string, y = LIFT * 1.5) =>
     piece(Array.from({ length: 16 }, (_, i) => [x + Math.sin((i / 8) * Math.PI) * r, y, z + Math.cos((i / 8) * Math.PI) * r]), [0, 1, 0], hex, 'paint');
 
   const beyond = 15;
   const end = ends(grid);
   const [west, east, south, north] = [end.west - beyond, end.east + beyond, end.south - beyond, end.north + beyond];
-  flat(west, south, east, north, 0, ASPHALT, 'road');
+  if (river) {
+    const [low, high] = river;
+    flat(west, south, east, low, 0, ASPHALT, 'road');
+    flat(west, high, east, north, 0, ASPHALT, 'road');
+    flat(west, low, east, high, RIVER, WATER, 'water');
+    ground.upright(east, low, west, low, RIVER, curb, QUAY, 'wall').upright(west, high, east, high, RIVER, curb, QUAY, 'wall');
+    for (const ax of avenues) {
+      flat(ax - curbX, low, ax + curbX, high, 0, ASPHALT, 'road');
+      for (const s of [-1, 1]) {
+        const [x0, x1] = [ax + s * curbX, ax + s * avenue].sort((p, q) => p - q);
+        flat(x0, low, x1, high, curb, WALK, 'walk');
+        const x = ax + s * curbX;
+        const [a, b] = s > 0 ? [high, low] : [low, high];
+        piece([[x, 0, a], [x, curb, a], [x, curb, b], [x, 0, b]], [-s, 0, 0], CURB, 'walk');
+      }
+    }
+  } else flat(west, south, east, north, 0, ASPHALT, 'road');
 
   // Pavement between the streets, from curb to curb.
   const e = 0.18;
@@ -49,7 +137,10 @@ export function layGround(grid: Grid): VertexData {
     for (let k = 0; k <= streets.length; k++) {
       const [x0, x1] = [i > 0 ? avenues[i - 1] + curbX : west, i < avenues.length ? avenues[i] - curbX : east];
       const [z0, z1] = [k > 0 ? streets[k - 1] + curbZ : south, k < streets.length ? streets[k] - curbZ : north];
-      flat(x0, z0, x1, z1, curb, WALK, 'walk');
+      if (river && k === 1) {
+        flat(x0, z0, x1, river[0], curb, WALK, 'walk');
+        flat(x0, river[1], x1, z1, curb, WALK, 'walk');
+      } else flat(x0, z0, x1, z1, curb, WALK, 'walk');
       // A granite edge, and its side.
       for (const [there, x, s] of [[i > 0, x0, 1], [i < avenues.length, x1, -1]] as const) {
         if (!there) continue;
@@ -112,12 +203,7 @@ export function layGround(grid: Grid): VertexData {
   }
   for (const [ax, sz] of all) for (const [x, z] of [[1.8, -20], [-5.2, -14], [5.3, 3.1], [-1.9, 17], [5.1, 29], [-5.3, 41], [-20, 2.4], [26, -2.7], [2, -43], [-5, -52], [1.8, 64]]) around(ax + x, sz + z, 0.36, IRON);
 
-  const data = new VertexData();
-  data.positions = Float32Array.from(out.positions);
-  data.normals = Float32Array.from(out.normals);
-  data.colors = Float32Array.from(out.colors);
-  data.indices = Uint32Array.from(out.indices);
-  return data;
+  return ground.build();
 }
 
 /** Noise that repeats without a seam: fine grain in red, soft blotches in green, cracks in blue. */

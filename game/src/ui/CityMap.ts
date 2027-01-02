@@ -14,7 +14,7 @@ function shape(name: string, attributes: Record<string, string | number>, parent
   return node;
 }
 
-/** Downtown from above: the streets, the four ways out and what is known of each. North is up. */
+/** The place from above: its streets, the four ways out and what is known of each. North is up. */
 export class CityMap {
   private readonly root: HTMLDivElement;
   private shown: Escape | null = null;
@@ -47,9 +47,11 @@ export class CityMap {
     svg.setAttribute('viewBox', `${bounds.minX} ${-bounds.maxZ} ${w} ${h}`);
     svg.setAttribute('role', 'img');
     for (const [x0, z0, x1, z1] of city?.blocks ?? []) shape('rect', { x: x0, y: -z1, width: x1 - x0, height: z1 - z0, class: 'block' }, svg);
-    shape('line', { x1: bounds.minX, x2: bounds.maxX, y1: 0, y2: 0, class: 'rail' }, svg);
+    const { rails = [], water = [] } = escape.where.map ?? {};
+    for (const [x0, z0, x1, z1] of water) shape('rect', { x: x0, y: -z1, width: x1 - x0, height: z1 - z0, class: 'water' }, svg);
+    for (const [x0, z0, x1, z1] of rails) shape('line', { x1: x0, x2: x1, y1: -z0, y2: -z1, class: 'rail' }, svg);
     this.marks = escape.exits.map(({ way }) => {
-      const g = shape('g', { transform: `translate(${clamp(way.at[0], bounds.minX + 11, bounds.maxX - 11)} ${-way.at[1]})` }, svg);
+      const g = shape('g', { transform: `translate(${clamp(way.at[0], bounds.minX + 11, bounds.maxX - 11)} ${clamp(-way.at[1], 11 - bounds.maxZ, -bounds.minZ - 11)})` }, svg);
       shape('circle', { r: 10 }, g);
       const sign = shape('text', { y: 5.6 }, g);
       let last: Known | null = null;

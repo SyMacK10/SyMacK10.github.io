@@ -36,7 +36,8 @@ import { InputManager } from './input/InputManager';
 import { LockOn } from './input/LockOn';
 import { CityLife } from './city/CityLife';
 import { CityLooks } from './city/CityLooks';
-import { Escape } from './city/Escape';
+import { Escape, type Before } from './city/Escape';
+import { PLACES } from './city/places';
 import { Crowd } from './city/Crowd';
 import { Modifiers } from './modifiers/Modifiers';
 import { ImpactSystem } from './physics/ImpactSystem';
@@ -107,9 +108,9 @@ export class Game {
   level: Level;
   /** How far up the power tree, from 1. */
   tier = 1;
-  /** A day across the districts. Null in a test room and downtown. */
+  /** A day across the districts. Null in a test room and in the city. */
   run: Run | null = null;
-  /** A day downtown. Null anywhere else. */
+  /** A day in the city, or the part of it that is spent here. Null anywhere else. */
   escape: Escape | null = null;
   paused = false;
   /** Called instead of a step while paused, with this frame's input. */
@@ -118,6 +119,8 @@ export class Game {
   onPauseAction: () => void = () => this.setPaused(!this.paused);
   /** The renderer hooks in here to light each new level. */
   onLevel: ((level: Level) => void) | undefined;
+  /** The day goes on elsewhere, which takes a moment: `go` builds that place. */
+  onTravel: ((name: string, go: () => void) => void) | undefined;
   /** Runs played so far; goes up on every reset. */
   resets = 0;
 
@@ -136,7 +139,10 @@ export class Game {
   private random = seeded(1);
   private seed: number;
   private room: LevelDef | null;
-  /** A day downtown has just ended, and starts over. */
+  /** Where every day in the city begins. */
+  private home: LevelDef | null;
+  private before: Before | null = null;
+  /** A day in the city has just ended, and starts over. */
   private again = false;
 
   constructor(
@@ -146,7 +152,7 @@ export class Game {
     readonly tuning: Tuning,
     private readonly options: GameOptions,
   ) {
-    this.room = options.room ?? null;
+    this.room = this.home = options.room ?? null;
     this.seed = options.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.profile = options.profile ?? new Profile();
     this.physics = new PhysicsWorld(scene, havok);
@@ -327,6 +333,10 @@ export class Game {
     this.modifiers.clear();
     this.resets++;
     if (this.room) {
+      if (this.home && this.room !== this.home) {
+        this.room = this.home;
+        this.load(this.plan(0));
+      }
       this.setTier(this.room.tier ?? this.tier);
     } else {
       this.setTier(1);
@@ -341,7 +351,7 @@ export class Game {
   /** Leave the runs for this place, where there is none, or come back to them with null. */
   visit(room: LevelDef | null): void {
     if (room === this.room) return;
-    this.room = room;
+    this.room = this.home = room;
     if (room) this.load(this.plan(0));
     this.reset();
   }
@@ -356,6 +366,35 @@ export class Game {
     this.player.reset(vec3(this.level.def.playerStart));
     this.camera.reset();
     this.populate(district);
+  }
+
+  /** On to another part of the city, keeping everything the day has gathered. */
+  moveOn(place: string): void {
+    const { escape } = this;
+    const { name, layOut } = PLACES[place];
+    if (!escape) return;
+    if (!this.onTravel) {
+      this.arrive(escape, layOut());
+      return;
+    }
+    this.setPaused(true);
+    this.onTravel(name, () => this.arrive(escape, layOut()));
+  }
+
+  private arrive(escape: Escape, room: LevelDef): void {
+    this.abilities.cancelAll();
+    escape.dispose();
+    this.before = escape;
+    this.escape = null;
+    this.clear();
+    this.modifiers.refresh();
+    this.room = room;
+    this.setTier(room.tier ?? this.tier);
+    this.load(room);
+    this.player.reset(vec3(room.playerStart));
+    this.camera.reset();
+    this.populate();
+    this.before = null;
   }
 
   spawnProp(type: string, position: Vector3, yaw = 0): Entity {
@@ -447,8 +486,8 @@ export class Game {
     this.director.dropHeight = Math.min(DROP_HEIGHT, def.ceiling - 1.6);
     this.director.reach = def.city?.blocks ? CITY_REACH : Infinity;
     if (def.city && this.level.city) this.life = new CityLife(this, def.city, this.level.city, this.people());
-    if (def.city?.ways && this.life && this.level.city?.works) {
-      this.escape = new Escape(this, seeded(this.seed + this.resets), this.options.profile !== undefined, def.city, this.life, this.level.city.works, this.again);
+    if (def.city?.place && this.life && this.level.city?.works) {
+      this.escape = new Escape(this, seeded(this.seed + this.resets), this.options.profile !== undefined, def.city.place, def.city, this.life, this.level.city.works, this.again, this.before);
     }
     if (this.layout) {
       this.run ??= new Run(this, this.random, this.options.profile !== undefined, this.options.guided);

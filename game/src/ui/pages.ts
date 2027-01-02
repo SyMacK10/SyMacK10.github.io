@@ -11,7 +11,7 @@ const times = (v: number) => `${v.toFixed(2).replace(/0$/, '')}×`;
 export interface Actions {
   play(): void;
   character: (() => void) | null;
-  /** To the crossing downtown, which is not part of a day yet, and back from there. */
+  /** A day in the city, and back from there. */
   downtown(): void;
   leave(): void;
   settings(): void;
@@ -46,7 +46,7 @@ export function pausePage(page: Page, game: Game, act: Actions): void {
       act.sure('Give up?', 'The day ends here. You keep the fragments you have gathered.', 'Give up', act.giveUp),
     );
   }
-  if (game.life) page.button('Leave downtown', act.leave);
+  if (game.life) page.button('Leave the city', act.leave);
   const { device } = game.input;
   page.facts(CONTROLS.filter((c) => (c.tier ?? 1) <= game.tier).map((c) => [c.does, c.keys[device]]));
 }

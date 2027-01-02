@@ -56,7 +56,8 @@ export class Walkers {
     private readonly random: Random,
     private readonly grid: Grid,
   ) {
-    for (let i = 0; i < COUNT; i++) {
+    const streets = grid.avenues.length + grid.streets.length > 0;
+    for (let i = 0; i < (streets ? COUNT : 0); i++) {
       const axis: Axis = i % 5 < 3 ? 'z' : 'x';
       const [near, far] = BAND[axis];
       const side = random() < 0.5 ? -1 : 1;

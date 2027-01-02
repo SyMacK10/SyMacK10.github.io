@@ -8,13 +8,14 @@ import type { Glow } from './dressing';
 import type { CityPlan } from './plan';
 import type { CityView } from './CityView';
 import { signalLamps, signalPosts } from './posts';
-import { Railway } from './Railway';
+import { Railway, type Rails } from './Railway';
 import { Sight } from './Sight';
 import { Signals, type Axis, type Light } from './Signals';
 import { coat, Traffic, type Obstacle } from './Traffic';
 import { Vehicle } from './Vehicle';
 import { Walkers, type Walker } from './Walkers';
 
+const NO_RAILS: Rails = { top: 0, tracks: [], west: 0, east: 0, speed: 1 };
 /** Cars parked closer than this to where anyone's way ends are only looked at. */
 const EDGE = 3;
 /** Agents return this long after the last one fell. */
@@ -55,7 +56,7 @@ export class CityLife {
     this.heads = signalPosts(grid).map((post) => ({ axis: post.axis, lamps: signalLamps(post), way: [-Math.sin(post.yaw), 0, -Math.cos(post.yaw)] }));
     this.walkers = new Walkers(this.signals, random, grid);
     this.traffic = new Traffic(game, this.signals, random, grid);
-    this.railway = new Railway(game, grid);
+    this.railway = new Railway(game, plan.rails ?? NO_RAILS);
     for (const [type, x, z, yaw] of plan.parked) {
       const color = coat(type, random);
       const at = new Vector3(x, 0, z);
@@ -98,7 +99,7 @@ export class CityLife {
     this.railway.update(dt);
     this.view.works?.update(dt);
     // Whoever comes is up to the day, where there is one.
-    if (this.plan.ways) return;
+    if (this.plan.place) return;
     this.respite = director.aliveCount > 0 ? RESPITE : this.respite - dt;
     if (this.respite > 0) return;
     this.respite = RESPITE;

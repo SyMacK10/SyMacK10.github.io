@@ -47,7 +47,7 @@ interface Weather {
   blur: number;
 }
 
-/** The day goes by on the way through the city: morning street, underground, afternoon yard, dusk on the bridge. */
+/** The day goes by on the way through the city: morning street, underground, afternoon yard, dusk on the bridge. The city has a day of its own. */
 const WEATHER: Record<Theme, Weather> = {
   street: {
     haze: new Color3(0.8, 0.86, 0.93),
@@ -108,6 +108,45 @@ const WEATHER: Record<Theme, Weather> = {
     sunColor: new Color3(0.94, 0.97, 1),
     from: new Vector3(-0.28, -1, 0.34),
     blur: 0.16,
+  },
+  // Lamps are all there is, and most of their light is already in the walls and the floor.
+  underground: {
+    haze: new Color3(0.07, 0.095, 0.105),
+    zenith: new Color3(0.05, 0.07, 0.08),
+    fog: [16, 125],
+    ambient: 1.05,
+    ground: new Color3(0.3, 0.31, 0.31),
+    walls: { color: new Color3(0.36, 0.4, 0.39), height: 0.6 },
+    sun: 0.8,
+    sunColor: new Color3(1, 0.95, 0.84),
+    from: new Vector3(-0.16, -1, 0.12),
+    blur: 0.14,
+  },
+  // The light goes, and floodlights come on.
+  railyard: {
+    haze: new Color3(0.47, 0.5, 0.55),
+    zenith: new Color3(0.5, 0.56, 0.64),
+    fog: [20, 215],
+    ambient: 1.5,
+    ground: new Color3(0.3, 0.28, 0.26),
+    towers: { color: new Color3(0.3, 0.31, 0.34), away: 60, low: 20, high: 90 },
+    sun: 2.1,
+    sunColor: new Color3(1, 0.9, 0.78),
+    from: new Vector3(-0.5, -1, 0.3),
+    blur: 0.12,
+  },
+  // Under the same cloud, with open water below it.
+  river: {
+    haze: new Color3(0.56, 0.61, 0.66),
+    zenith: new Color3(0.66, 0.71, 0.76),
+    fog: [24, 260],
+    ambient: 1.4,
+    ground: new Color3(0.32, 0.34, 0.35),
+    towers: { color: new Color3(0.38, 0.39, 0.42), away: 26, low: 38, high: 130 },
+    sun: 1.3,
+    sunColor: new Color3(1, 0.95, 0.88),
+    from: new Vector3(-0.34, -1, 0.3),
+    blur: 0.15,
   },
 };
 const LAMPS = { color: new Color3(7, 7.6, 7.4), ceiling: new Color3(0.05, 0.06, 0.07) };
@@ -299,7 +338,7 @@ function surroundingsOf(w: Weather): Surroundings {
     ground: light(w.ground),
     walls: w.walls && { color: light(w.walls.color), height: w.walls.height },
     towers: w.towers && { ...w.towers, color: light(w.towers.color) },
-    lamps: w === WEATHER.subway ? LAMPS : undefined,
+    lamps: w === WEATHER.subway || w === WEATHER.underground ? LAMPS : undefined,
     sun: w.from.normalizeToNew().negateInPlace(),
     glow: light(w.sunColor).scaleInPlace(GLOW),
   };

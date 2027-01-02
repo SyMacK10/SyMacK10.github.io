@@ -20,11 +20,13 @@ const flat = (ms: number, n = 100) => Array.from({ length: n }, () => ms);
 const machine: Machine = { card: 'Some Card', browser: 'Chrome 140', width: 1920, height: 1080 };
 
 describe('benchmark views', () => {
-  it('play out exactly the same in every fresh world', async () => {
+  /** One after another in the same world, as the benchmark does it, in groups that take no longer than a test should. */
+  const groups = [VIEWS.filter((v) => !v.downtown), VIEWS.filter((v) => v.downtown).slice(0, 2), VIEWS.filter((v) => v.downtown).slice(2)];
+  it.each(groups.map((views) => [views.map((v) => v.id).join(', '), views] as const))('play out exactly the same in every fresh world: %s', async (_, views) => {
     const play = async () => {
       seedRandom(1);
       const { game: world } = await createGame({ seed: 1 });
-      return VIEWS.map((view) => {
+      return views.map((view) => {
         const take = new Take(world, view);
         for (let i = 0; i < 90; i++) take.step();
         expect(world.player.alive).toBe(true);
@@ -33,8 +35,8 @@ describe('benchmark views', () => {
       });
     };
     const first = await play();
-    expect(first.map((list) => list.length > 50)).toEqual(VIEWS.map(() => true));
-    expect(first[VIEWS.findIndex((v) => v.crowd)].length).toBeGreaterThan(190);
+    expect(first.map((list) => list.length > 50)).toEqual(views.map(() => true));
+    expect(first[views.findIndex((v) => v.crowd)].length).toBeGreaterThan(190);
     expect(await play()).toEqual(first);
   });
 

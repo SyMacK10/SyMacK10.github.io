@@ -18,7 +18,7 @@ import { tableSpot } from '../render/finish';
 import type { Materials } from '../render/Materials';
 import type { CityLooks } from '../city/CityLooks';
 import { CityView } from '../city/CityView';
-import type { LevelDef, PlacedModel } from './LevelDef';
+import type { BoxDef, LevelDef, PlacedModel } from './LevelDef';
 
 const WALL = 1;
 /** Upright solids narrower than this do not block the camera. */
@@ -130,7 +130,7 @@ export class Level {
     };
 
     const ground = def.floor ?? (def.showWalls ? 'concrete' : 'paving');
-    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground, undefined, !def.city);
+    if (!def.bare) add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground, undefined, !def.city);
     if (def.deck) {
       visible.push(this.addVisual(new Vector3(cx, -34, cz), new Vector3(500, 1, d + 400), Quaternion.Identity(), 'sea'));
     } else if (!def.showWalls && !def.city) {
@@ -162,7 +162,7 @@ export class Level {
       const thick = ramp.height;
       const center = new Vector3(
         ramp.x,
-        ramp.height / 2 - (thick / 2) * Math.cos(angle),
+        (ramp.base ?? 0) + ramp.height / 2 - (thick / 2) * Math.cos(angle),
         (ramp.fromZ + ramp.toZ) / 2 + way * (thick / 2) * Math.sin(angle),
       );
       add(
@@ -170,6 +170,7 @@ export class Level {
         new Vector3(ramp.width, thick, Math.hypot(run, ramp.height)),
         ramp.color,
         Quaternion.RotationYawPitchRoll(0, -angle * way, 0),
+        !def.city,
       );
     }
 
@@ -191,6 +192,20 @@ export class Level {
     }
 
     for (const d of def.decor) this.scenery.push(models.instance(d));
+  }
+
+  /** In the way until what this returns is called. */
+  bar({ pos, size }: BoxDef): () => void {
+    this.addCollider(vec3(pos), vec3(size), Quaternion.Identity());
+    const bar = this.bodies[this.bodies.length - 1];
+    return () => {
+      const i = this.bodies.indexOf(bar);
+      if (i < 0) return;
+      this.bodies.splice(i, 1);
+      bar.body.dispose();
+      bar.shape.dispose();
+      bar.node.dispose();
+    };
   }
 
   dispose(): void {

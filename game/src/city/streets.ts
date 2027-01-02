@@ -28,7 +28,14 @@ export interface Grid {
   barred?: readonly { axis: 'x' | 'z'; street: number; side: 1 | -1; from: number; to: number }[];
   /** More than 1 where there are fewer cars. */
   sparse: number;
+  /** The railway runs over the first side street, and people wait for the bus beside it. */
+  elevated?: boolean;
+  /** A river between the first and the second side street, from one quay to the other. The avenues cross it. */
+  river?: readonly [south: number, north: number];
 }
+
+/** Nothing of a town: somewhere with no streets at all. */
+export const nowhere = (play: Grid['play']): Grid => ({ avenues: [], streets: [], closed: [], play, traffic: 0, sparse: 1 });
 
 const HALF = 46;
 /** Where the elevated railway runs: over the first side street. */
@@ -42,6 +49,7 @@ export const CROSSING: Grid = {
   play: { minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF },
   traffic: STREETS.reach - 4 - HALF,
   sparse: 1,
+  elevated: true,
 };
 
 /** Two avenues and two side streets, with room for a station in the east. */
@@ -52,6 +60,7 @@ export const LOOP: Grid = {
   play: { minX: -HALF, maxX: APART.x + 56, minZ: -HALF, maxZ: APART.z + HALF },
   traffic: 110,
   sparse: 1.35,
+  elevated: true,
   barred: [
     // The bridge, the checkpoint, and the stairs up to the station.
     { axis: 'x', street: APART.z, side: -1, from: -110, to: -34 },
@@ -73,7 +82,8 @@ export const crossings = ({ avenues, streets }: Grid): [number, number][] => ave
 export const offLine = (lines: readonly number[], v: number): number => lines.reduce((least, at) => Math.min(least, Math.abs(v - at)), Infinity);
 
 /** Where the streets end for whoever looks along them. */
-export function ends({ avenues, streets }: Grid): { west: number; east: number; south: number; north: number } {
+export function ends({ avenues, streets, play }: Grid): { west: number; east: number; south: number; north: number } {
   const { reach } = STREETS;
+  if (avenues.length === 0) return { west: play.minX, east: play.maxX, south: play.minZ, north: play.maxZ };
   return { west: avenues[0] - reach, east: avenues[avenues.length - 1] + reach, south: streets[0] - reach, north: streets[streets.length - 1] + reach };
 }

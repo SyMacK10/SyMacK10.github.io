@@ -4,21 +4,39 @@ import type { Block } from './loop';
 import { lampPosts, SHELTERS, signalPosts } from './posts';
 import { railSolids } from './rail';
 import { raiseSkyline, type Tower } from './skyline';
+import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Glow } from './dressing';
+import type { Place } from './Place';
+import { elevated, type Rails } from './Railway';
+import type { Shape } from './Shape';
 import { CROSSING, STREETS, type Grid } from './streets';
-import type { Way } from './ways';
 
 /** How far anyone can walk. */
 const HALF = 46;
 /** Higher than anyone can fly. */
 export const CEILING = 42;
 
+/** Made for one place alone. */
+export interface Built {
+  /** Instead of roads and pavements. */
+  ground?: VertexData;
+  /** Throws a shadow on the ground, and the rest, which does not. */
+  solid: Shape;
+  rest: Shape;
+  glows: Glow[];
+}
+
 export interface CityPlan {
   grid: Grid;
   towers: Tower[];
   /** What nobody can see through, where things behind it are to be left out of the picture. */
   blocks?: readonly Block[];
-  /** Ways that may lead out. Without them this is only a place to look at. */
-  ways?: readonly Way[];
+  /** A day is spent here, with ways that may lead out. Without them this is only somewhere to look at. */
+  place?: Place;
+  /** Where trains run, if anywhere. */
+  rails?: Rails;
+  /** What there is where there are no streets, or besides them. */
+  built?(): Built;
   /** Agents on guard, and where more of them drop in: x and z. */
   guards: [string, number, number][];
   drops: [number, number][];
@@ -80,6 +98,7 @@ export function layOutCrossing(): LevelDef & { city: CityPlan } {
     paint: [],
     city: {
       grid: CROSSING,
+      rails: elevated(CROSSING),
       towers,
       guards: [['agent', -4, 16], ['agent', 5, 20], ['agent', 11.8, 15], ['agent', -12, 24], ['riot', 1, 28], ['drone', -2, 34]],
       drops: [[-6, 18], [6, 26], [-20, 1], [20, -1], [0, 33], [-4, -38]],

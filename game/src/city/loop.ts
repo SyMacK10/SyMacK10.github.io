@@ -2,11 +2,13 @@ import { draw, seeded, type Random } from '../core/random';
 import type { BoxDef, LevelDef } from '../world/LevelDef';
 import type { FacadeName } from './facades';
 import { CEILING, CORNERS, type CityPlan } from './plan';
-import { lampPosts, SHELTERS, signalPosts } from './posts';
+import { lampPosts, sheltersIn, signalPosts } from './posts';
+import type { Place } from './Place';
 import { railSolids } from './rail';
 import { SHOPS, stack, STYLES, TALL, type Tower } from './skyline';
-import { ends, isBarred, LOOP, offLine, STREETS } from './streets';
-import { PLATFORM, SQUARE, waySolids, WAYS } from './ways';
+import { ends, isBarred, LOOP, offLine, STREETS, type Grid } from './streets';
+import { elevated } from './Railway';
+import { DOWNTOWN, PLATFORM, SQUARE, waySolids } from './ways';
 
 const { avenue: A, street: S, curb, curbX, curbZ } = STREETS;
 const [, A2] = LOOP.avenues;
@@ -16,15 +18,16 @@ const [, S2] = LOOP.streets;
 export type Block = readonly [number, number, number, number];
 
 /** Everything between the streets, as far as they are drawn. Nobody sees through it. */
-function blocks(): Block[] {
-  const end = ends(LOOP);
-  const { avenues, streets } = LOOP;
+function blocks(grid: Grid, square: boolean): Block[] {
+  const end = ends(grid);
+  const { avenues, streets, river } = grid;
   const out: Block[] = [];
   for (let i = 0; i <= avenues.length; i++) {
     for (let k = 0; k <= streets.length; k++) {
       const [x0, x1] = [i > 0 ? avenues[i - 1] + A : end.west, i < avenues.length ? avenues[i] - A : end.east];
       const [z0, z1] = [k > 0 ? streets[k - 1] + S : end.south, k < streets.length ? streets[k] - S : end.north];
-      if (i === 1 && k === 1) {
+      if (river && k === 1) continue;
+      if (square && i === 1 && k === 1) {
         // The square lets light into the one in the middle.
         out.push([x0, z0, SQUARE.x0, z1], [SQUARE.x0, z0, x1, SQUARE.z0], [SQUARE.x0, SQUARE.z1, x1, z1]);
       } else out.push([x0, z0, x1, z1]);
@@ -46,10 +49,10 @@ const MIDDLE: Tower[] = [
 ];
 
 /** Wall to wall along every street. The first crossing is the one everybody knows. */
-function raise(random: Random): Tower[] {
-  const towers = [...MIDDLE];
-  const end = ends(LOOP);
-  const { avenues, streets } = LOOP;
+function raise(grid: Grid, random: Random, given: readonly Tower[], middle: readonly Tower[], busy: (a: number, b: number, at: number) => boolean): Tower[] {
+  const towers = [...middle];
+  const end = ends(grid);
+  const { avenues, streets, river } = grid;
   let last: FacadeName = 'ribbon';
   const add = (plot: Tower['plot'], plain = false) => {
     const [style] = draw(STYLES.filter((s) => s !== last), 1, random);
@@ -71,18 +74,16 @@ function raise(random: Random): Tower[] {
   };
   for (let i = 0; i <= avenues.length; i++) {
     for (let k = 0; k <= streets.length; k++) {
-      if (i === 1 && k === 1) continue;
+      if (k === 1 && (river || (middle.length > 0 && i === 1))) continue;
       const [west, east, south, north] = [i > 0, i < avenues.length, k > 0, k < streets.length];
       const [x0, x1] = [west ? avenues[i - 1] + A : end.west, east ? avenues[i] - A : end.east];
       const [z0, z1] = [south ? streets[k - 1] + S : end.south, north ? streets[k] - S : end.north];
-      // Something stands in front of these: the stairs to the station, the bridge, the checkpoint.
-      const busy = (a: number, b: number, at: number) => (at === -S && b > 126 && a < 156) || (Math.abs(at - S2) < S + 1 && (b < -30 ? a > -70 : a > 132 && a < 160));
       // Towers on the corners take their share of both sides.
       const deep = { west: [0, 0], east: [0, 0], south: [0, 0], north: [0, 0] } as Record<string, [number, number]>;
       for (const [atX, atZ, sx, sz] of [[west, south, 1, 1], [west, north, 1, -1], [east, south, -1, 1], [east, north, -1, -1]] as const) {
         if (!atX || !atZ) continue;
         const [cx, cz] = [sx > 0 ? x0 : x1, sz > 0 ? z0 : z1];
-        const known = CORNERS.find(({ plot: [a, b, c, d] }) => (sx > 0 ? a : c) === cx && (sz > 0 ? b : d) === cz);
+        const known = given.find(({ plot: [a, b, c, d] }) => (sx > 0 ? a : c) === cx && (sz > 0 ? b : d) === cz);
         const [w, d] = known ? [known.plot[2] - known.plot[0], known.plot[3] - known.plot[1]] : [23 + random() * 8, 23 + random() * 8];
         const plot: Tower['plot'] = [sx > 0 ? cx : cx - w, sz > 0 ? cz : cz - d, sx > 0 ? cx + w : cx, sz > 0 ? cz + d : cz];
         if (known) towers.push(known);
@@ -99,61 +100,116 @@ function raise(random: Random): Tower[] {
   return towers;
 }
 
-/** Downtown between the river and the checkpoint: four crossings, and four ways that may lead out of it. The same every day. */
-export function layOutLoop(): LevelDef & { city: CityPlan } {
-  const { play } = LOOP;
-  const solid = blocks();
+/** Something stands in front of these: the stairs to the station, the bridge, the checkpoint. */
+const busy = (a: number, b: number, at: number) => (at === -S && b > 126 && a < 156) || (Math.abs(at - S2) < S + 1 && (b < -30 ? a > -70 : a > 132 && a < 160));
+
+/** What makes one town of streets different from the next. */
+export interface Town {
+  theme?: LevelDef['theme'];
+  grid: Grid;
+  place: Place;
+  square?: boolean;
+  corners?: readonly Tower[];
+  middle?: readonly Tower[];
+  /** Where a building is not to have signs, as something stands in front of it: from, to, and where its front is. */
+  busy(a: number, b: number, at: number): boolean;
+  solids: BoxDef[];
+  props: LevelDef['props'];
+  guards: CityPlan['guards'];
+  drops: [number, number][];
+  parked: CityPlan['parked'];
+  seed: number;
+  start: number[];
+  built?: CityPlan['built'];
+}
+
+/** Everything that towns have in common: blocks of buildings, pavements, lamps and signals. */
+export function layOutTown(town: Town): LevelDef & { city: CityPlan } {
+  const { grid, place, square = false, corners = [], middle = [], seed } = town;
+  const { play, avenues, streets, river } = grid;
+  const solid = blocks(grid, square);
   const boxes: BoxDef[] = [];
   for (const [x0, z0, x1, z1] of solid) {
     const [a, b, c, d] = [Math.max(x0, play.minX), Math.max(z0, play.minZ), Math.min(x1, play.maxX), Math.min(z1, play.maxZ)];
     boxes.push({ pos: [(a + c) / 2, CEILING / 2, (b + d) / 2], size: [c - a, CEILING, d - b], color: '' });
   }
-  const bounds = [play.minX, ...LOOP.avenues.flatMap((x) => [x - curbX, x + curbX]), play.maxX];
-  const rows = [play.minZ, ...LOOP.streets.flatMap((z) => [z - curbZ, z + curbZ]), play.maxZ];
+  const bounds = [play.minX, ...avenues.flatMap((x) => [x - curbX, x + curbX]), play.maxX];
+  const rows = [play.minZ, ...streets.flatMap((z) => [z - curbZ, z + curbZ]), play.maxZ];
   for (let i = 0; i < bounds.length; i += 2) {
     for (let k = 0; k < rows.length; k += 2) {
-      boxes.push({ pos: [(bounds[i] + bounds[i + 1]) / 2, curb / 2, (rows[k] + rows[k + 1]) / 2], size: [bounds[i + 1] - bounds[i], curb, rows[k + 1] - rows[k]], color: '' });
+      const [x, w] = [(bounds[i] + bounds[i + 1]) / 2, bounds[i + 1] - bounds[i]];
+      for (const [z0, z1] of river && k === 2 ? [[rows[k], river[0]], [river[1], rows[k + 1]]] : [[rows[k], rows[k + 1]]]) boxes.push({ pos: [x, curb / 2, (z0 + z1) / 2], size: [w, curb, z1 - z0], color: '' });
     }
   }
-  boxes.push(...railSolids(LOOP));
+  if (river) {
+    // Two banks, and a deck for every avenue.
+    const [low, high] = river;
+    for (const [z0, z1] of [[play.minZ, low], [high, play.maxZ]]) boxes.push({ pos: [(play.minX + play.maxX) / 2, -4, (z0 + z1) / 2], size: [play.maxX - play.minX, 8, z1 - z0], color: '' });
+    for (const x of avenues) {
+      boxes.push({ pos: [x, -0.5, (low + high) / 2], size: [A * 2, 1, high - low], color: '' });
+      for (const side of [-1, 1]) boxes.push({ pos: [x + (side * (curbX + A)) / 2, curb / 2, (low + high) / 2], size: [A - curbX, curb, high - low], color: '' });
+    }
+  }
+  if (grid.elevated) boxes.push(...railSolids(grid));
   const posts: LevelDef['posts'] = [];
   const post = (x: number, z: number, width: number, top: number) => {
     boxes.push({ pos: [x, top / 2, z], size: [width, top, width], color: '' });
     posts.push({ x, z, bottom: curb, top });
   };
-  for (const { x, z } of lampPosts(LOOP, true)) post(x, z, 0.24, 8);
-  for (const { pos: [x, , z], axis } of signalPosts(LOOP)) post(x, z, 0.26, axis === 'z' ? 6.3 : 5.1);
-  for (const [x, z] of SHELTERS) {
+  for (const { x, z } of lampPosts(grid, true)) post(x, z, 0.24, 8);
+  for (const { pos: [x, , z], axis } of signalPosts(grid)) post(x, z, 0.26, axis === 'z' ? 6.3 : 5.1);
+  for (const [x, z] of sheltersIn(grid)) {
     boxes.push({ pos: [x, curb + 2.5, z], size: [1.7, 0.1, 4.6], color: '' });
     for (const s of [-1, 1]) boxes.push({ pos: [x, curb + 1.25, z + s * 2.3], size: [1.4, 2.5, 0.16], color: '' });
     boxes.push({ pos: [x, 0.34, z], size: [0.42, 0.5, 3.4], color: '' });
   }
-  boxes.push(...waySolids());
+  boxes.push(...town.solids);
   return {
-    theme: 'downtown',
+    theme: town.theme ?? 'downtown',
     tier: 4,
     bounds: play,
+    bare: river !== undefined,
     wallHeight: 6,
     showWalls: false,
     ceiling: CEILING,
-    playerStart: [3.6, 0.95, -30],
+    playerStart: town.start,
     boxes,
     ramps: [],
-    props: litter(seeded(1909)),
+    props: town.props,
     decor: [],
     posts,
     paint: [],
     city: {
-      grid: LOOP,
-      towers: raise(seeded(1871)),
+      grid,
+      towers: raise(grid, seeded(seed), corners, middle, town.busy),
       blocks: solid,
-      ways: WAYS,
-      guards: [['agent', -4, 16], ['agent', 5, 20], ['riot', 1, 28], ['agent', 11.8, 15]],
-      drops: drops(),
-      parked: park(seeded(1922)),
+      place,
+      rails: grid.elevated ? elevated(grid) : undefined,
+      guards: town.guards,
+      drops: town.drops,
+      parked: town.parked,
+      built: town.built,
     },
   };
 }
+
+/** Downtown between the river and the checkpoint: four crossings, and four ways that may lead out of it. The same every day. */
+export const layOutLoop = (): LevelDef & { city: CityPlan } =>
+  layOutTown({
+    grid: LOOP,
+    place: DOWNTOWN,
+    square: true,
+    corners: CORNERS,
+    middle: MIDDLE,
+    busy,
+    solids: waySolids(),
+    props: [...litter(LOOP, seeded(1909), AT_WAYS), ...UPSTAIRS],
+    guards: [['agent', -4, 16], ['agent', 5, 20], ['riot', 1, 28], ['agent', 11.8, 15]],
+    drops: drops(),
+    parked: park(LOOP, seeded(1922)),
+    seed: 1871,
+    start: [3.6, 0.95, -30],
+  });
 
 /** Anywhere in the streets with sky above it. */
 function drops(): [number, number][] {
@@ -166,11 +222,18 @@ function drops(): [number, number][] {
   return out;
 }
 
-/** What stands along the curb and can be thrown. */
-function litter(random: Random): LevelDef['props'] {
+const AT_WAYS = [[-31, S2 - 7], [-30.4, S2 + 7.2], [-23, S2 - 7], [78, 42], [78.6, 51], [70, 56], [64.5, 52], [132, S2 - 7], [131, S2 + 7], [126, S2 + 7.2], [120, -6.9], [124, 7], [134, 7.2]] as const;
+/** Nothing thrown from the street gets past the edge of the platform, so there has to be something up there. */
+const UPSTAIRS: LevelDef['props'] = ([['bin', 115.5, -6.9], ['newsbox', 116.4, -6.8], ['newsbox', 122.6, -6.9], ['newsbox', 123.2, -6.9], ['bin', 128.5, -6.9], ['mailbox', 137, -6.9], ['newsbox', 146.9, -6.2], ['bin', 146.9, -7.2]] as const).map(
+  ([type, x, z]) => ({ type, pos: [x, PLATFORM.top + 0.02, z], yaw: 0 }),
+);
+
+/** What stands along the curb and can be thrown, and more of it in these places. */
+export function litter(grid: Grid, random: Random, more: readonly (readonly [number, number])[]): LevelDef['props'] {
   const out: LevelDef['props'] = [];
-  const { play, avenues, streets } = LOOP;
-  const inWay = [...lampPosts(LOOP, true), ...signalPosts(LOOP).map(({ pos: [x, , z] }) => ({ x, z }))];
+  const { play, avenues, streets, river } = grid;
+  const shelters = sheltersIn(grid);
+  const inWay = [...lampPosts(grid, true), ...signalPosts(grid).map(({ pos: [x, , z] }) => ({ x, z }))];
   const put = (x: number, z: number, yaw: number, ax: number, az: number) => {
     if (inWay.some((p) => Math.hypot(p.x - x, p.z - z) < 1.3)) return;
     const roll = random();
@@ -183,7 +246,7 @@ function litter(random: Random): LevelDef['props'] {
   for (const ax of avenues) {
     for (const side of [-1, 1]) {
       for (let z = play.minZ + 3; z < play.maxZ - 3; z += 6 + random() * 6) {
-        if (offLine(streets, z) < S + 0.5 || (ax === 0 && SHELTERS.some(([x, at]) => x * side > 0 && Math.abs(at - z) < 3.6))) continue;
+        if (offLine(streets, z) < S + 0.5 || (river && z > river[0] && z < river[1]) || (ax === 0 && shelters.some(([x, at]) => x * side > 0 && Math.abs(at - z) < 3.6))) continue;
         put(ax + side * (curbX + 0.62), z, side > 0 ? -Math.PI / 2 : Math.PI / 2, 0, 1);
       }
     }
@@ -191,30 +254,27 @@ function litter(random: Random): LevelDef['props'] {
   for (const sz of streets) {
     for (const side of [-1, 1]) {
       for (let x = play.minX + 4; x < play.maxX - 4; x += 8 + random() * 7) {
-        if (offLine(avenues, x) < A + 2 || isBarred(LOOP, 'x', sz, side, x)) continue;
+        if (offLine(avenues, x) < A + 2 || isBarred(grid, 'x', sz, side, x)) continue;
         put(x, sz + side * (curbZ + 0.55), side > 0 ? Math.PI : 0, 1, 0);
       }
     }
   }
   // At each way out there is enough to fight with.
-  for (const [x, z] of [[-31, S2 - 7], [-30.4, S2 + 7.2], [-23, S2 - 7], [78, 42], [78.6, 51], [70, 56], [64.5, 52], [132, S2 - 7], [131, S2 + 7], [126, S2 + 7.2], [120, -6.9], [124, 7], [134, 7.2]]) put(x, z, random() * 6, 0.9, 0.3);
-  // Nothing thrown from the street gets past the edge of the platform, so there has to be something up there.
-  for (const [type, x, z] of [['bin', 115.5, -6.9], ['newsbox', 116.4, -6.8], ['newsbox', 122.6, -6.9], ['newsbox', 123.2, -6.9], ['bin', 128.5, -6.9], ['mailbox', 137, -6.9], ['newsbox', 146.9, -6.2], ['bin', 146.9, -7.2]] as const) {
-    out.push({ type, pos: [x, PLATFORM.top + 0.02, z], yaw: 0 });
-  }
+  for (const [x, z] of more) put(x, z, random() * 6, 0.9, 0.3);
   return out;
 }
 
 const KINDS = ['sedan', 'suv', 'sedan', 'suv', 'van', 'cab'];
 
-function park(random: Random): CityPlan['parked'] {
+export function park(grid: Grid, random: Random): CityPlan['parked'] {
   const out: CityPlan['parked'] = [];
-  const { avenues, streets, closed, play } = LOOP;
+  const { avenues, streets, closed, play, river } = grid;
+  const shelters = sheltersIn(grid);
   const kind = () => KINDS[Math.floor(random() * KINDS.length)];
   for (const ax of avenues) {
     for (const side of [-1, 1]) {
       for (let z = play.minZ - 76; z < play.maxZ + 76; z += 6.1 + (random() < 0.45 ? 7 : 0) + random() * 0.5) {
-        if (offLine(streets, z) < S + 8.5 || (ax === 0 && SHELTERS.some(([x, at]) => x * side > 0 && Math.abs(at - z) < 8))) continue;
+        if (offLine(streets, z) < S + 8.5 || (river && z > river[0] - 4 && z < river[1] + 4) || (ax === 0 && shelters.some(([x, at]) => x * side > 0 && Math.abs(at - z) < 8))) continue;
         out.push([kind(), ax + side * 7.88, z, side > 0 ? 0 : Math.PI]);
       }
     }

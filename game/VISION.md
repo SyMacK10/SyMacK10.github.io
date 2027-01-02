@@ -26,10 +26,10 @@ The story is told in scenes between runs: how the player got the powers, and why
 | Roguelite | Runs, modifiers, power tiers, lab, story scenes, remembered dangers | There |
 | Force Unleashed powers | Grab, throw, shove, debris shield, ring blast, hover, singularity | There |
 | Time and elements | None. Four shared ability slots are ready for them | Planned |
-| Three or four ways, dead ends | Downtown, to try from the title page: four ways on a fixed street map, three of them dead ends. Going to the wrong one first costs three minutes, and what was found out is on the map the next day. The four districts of a run are still one straight street each | Begun |
-| Skyscrapers | Four crossings with towers, elevated rail and wet streets, to try from the title page. The four districts are still bright toy houses | Begun |
-| Traffic | Downtown: cars that keep to lanes and signals, brake, can be lifted and thrown | Begun |
-| Pedestrians | Downtown: they walk, wait at signals and flee. Nothing touches them yet | Begun |
+| Three or four ways, dead ends | A day through four places, to try from the title page: downtown, the underground, the rail yard, the bridges. Each has four ways on a fixed map, three of them dead ends. Going to the wrong one costs time, and what was found out is on the map the next day. The runs across the older districts are still one straight street each | There, next to the old runs |
+| Skyscrapers | Downtown and the bridges: towers, elevated rail, river and wet streets, to try from the title page. The older districts are still bright toy houses | Begun |
+| Traffic | Downtown and at the bridges: cars that keep to lanes and signals, brake, can be lifted and thrown | Begun |
+| Pedestrians | Downtown and at the bridges: they walk, wait at signals and flee. Nothing touches them yet | Begun |
 
 ## What changes from concept v0.4
 

@@ -1,19 +1,17 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Random } from '../core/random';
+import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Entity } from '../entities/Entity';
 import type { Game } from '../Game';
-import { Day, type Mark } from '../run/Day';
+import { Day, FRAGMENTS, WIND_DOWN, type Mark } from '../run/Day';
 import { Heat } from '../run/Heat';
 import { WakeScene } from '../run/WakeScene';
 import type { CityLife } from './CityLife';
 import type { CityPlan } from './plan';
-import { PLATFORM, type Way, type WayId } from './ways';
-import { WORKING, type Works } from './Works';
+import type { Ledge, Place, Way } from './Place';
+import type { Works } from './Works';
 
-/** Opponents kept on the player at no heat and at full heat. */
-const ACTIVE = [3, 10];
-const MIX = { agent: 5, riot: 2, drone: 2, marksman: 1 };
 /** Whoever keeps a way out takes up their post when the player is this near. */
 const POST = 64;
 /** What is left behind this far away is out of the fight. */
@@ -22,8 +20,6 @@ const LOST = 92;
 const NEAR = 46;
 /** Every alarm brings more of them. */
 const ALARM = 20;
-/** And stops the trains for this long: whoever has to try the other ways first pays for it in time. */
-const HOLD = 180;
 /** Time to read what was found before choosing a card. */
 const READING = 6.5;
 const LESSON = 9;
@@ -31,11 +27,8 @@ const LESSON = 9;
 const AROUND = 38;
 const MEND = 60;
 
-const ENDING = [
-  'The doors close on the platform, the guns and the noise.',
-  'Downtown slides past at the height of the second floor. Nobody up here looks out of the window.',
-  'You have sat in this seat before. This time you stay awake.',
-];
+/** A boss lands no nearer than this, and no farther. */
+const BOSS = [11, 20];
 
 /** What is known about a way out: nothing yet, a dead end, or the one that works. */
 export type Known = 'unknown' | 'dead' | 'right';
@@ -45,18 +38,27 @@ export interface Exit {
   locks: Entity[];
   /** `working`: it has been set going, and it remains to be seen what comes of it. */
   state: 'shut' | 'working' | 'done';
+  /** Seconds until then, and whether they have begun to run. */
+  left: number;
+  begun: boolean;
   /** Who has yet to take up their post. */
   waiting: Way['guards'];
+  /** Clears the way. */
+  clear?(): void;
 }
 
-const memory = (id: WayId) => `way:${id}`;
+/** What the day has come to before it leads here. */
+export type Before = Pick<Day, 'time' | 'kills' | 'fragments'>;
 
-/** A day in downtown. Four ways lead out of it, or seem to; where each of them ends is kept for the next day. */
+const memory = (id: string) => `way:${id}`;
+
+/** Part of a day: one place of the city. Four ways lead out of it, or seem to; where each of them ends is kept for the next day. */
 export class Escape extends Day {
   readonly exits: Exit[];
-  protected readonly stock = ['newsbox', 'bin', 'mailbox', 'newsbox'];
+  protected readonly stock: string[];
   private readonly posted = new Map<Enemy, [Exit, Way['guards'][number]]>();
-  private timer = 0;
+  /** Seconds that an alarm keeps the right way shut for. */
+  private sealed = 0;
   /** Seconds until the card that was earned is offered. */
   private owed = 0;
 
@@ -64,29 +66,43 @@ export class Escape extends Day {
     game: Game,
     random: Random,
     loop: boolean,
+    readonly where: Place,
     private readonly plan: CityPlan,
     private readonly life: CityLife,
     private readonly works: Works,
     /** The day has just started over. */
     again = false,
+    /** Or comes from another place. */
+    before: Before | null = null,
   ) {
     super(game, random, loop);
-    this.heat = new Heat(ACTIVE);
-    this.exits = (plan.ways ?? []).map((way) => ({
+    if (before) ({ time: this.time, kills: this.kills, fragments: this.fragments } = before);
+    this.stock = where.stock;
+    this.heat = new Heat(where.active);
+    this.exits = where.ways.map((way) => ({
       way,
       locks: way.locks.map(([x, y, z, yaw]) => game.spawnProp('lock', new Vector3(x, y, z), yaw)),
       state: 'shut',
+      left: 0,
+      begun: false,
       waiting: [...way.guards],
+      clear: way.bar && game.level.bar(way.bar),
     }));
     const remembered = this.exits.filter(({ way }) => this.known(way) !== 'unknown');
     const right = remembered.find(({ way }) => !way.pays);
     if (right) this.announce('You remember', right.way.memory, LESSON);
     else if (remembered.length > 0) this.announce('You remember', remembered.map(({ way }) => way.memory).join(' '), LESSON);
-    else this.announce('Downtown', 'The agency has closed every street. There are four ways out on the map.', LESSON);
+    else this.announce(where.name, where.intro, LESSON);
     if (loop && again) {
       this.wake = new WakeScene(game, game.profile.scene);
       this.phase = 'wake';
     }
+  }
+
+  override dispose(): void {
+    super.dispose();
+    // The place may stay for another day, and that puts up gates of its own.
+    for (const { clear } of this.exits) clear?.();
   }
 
   known(way: Way): Known {
@@ -113,12 +129,17 @@ export class Escape extends Day {
 
   override get objective(): string {
     if (this.settled) return '';
-    if (this.called) {
+    const { called, here } = this;
+    const { away, find } = this.where;
+    if (called) {
+      if (away.by === 'foot') {
+        if (called.state === 'done') return away.go;
+        return this.sealed > 0 ? `${away.sealed}: ${Math.ceil(this.sealed)} s` : `${called.way.starts}: ${Math.ceil(called.left)} s`;
+      }
       const { waits, next } = this.life.railway.due;
-      if (next === Infinity) return this.called.way.starts;
+      if (next === Infinity) return called.way.starts;
       return waits ? 'Get on the train' : `Be on the platform: train in ${Math.ceil(next)} s`;
     }
-    const { here } = this;
     if (here) {
       const { way, locks, state } = here;
       if (state === 'working') return way.starts;
@@ -126,24 +147,25 @@ export class Escape extends Day {
       return `Break ${way.target}: ${locks.filter((l) => !l.alive).length} of ${locks.length}`;
     }
     const right = this.exits.find(({ way }) => this.known(way) === 'right');
-    return right ? `Get to ${right.way.name}` : 'Find a way out of downtown';
+    return right ? `Get to ${right.way.name}` : find;
   }
 
   override get place(): string {
-    return `Downtown, ${this.here?.way.name ?? 'the streets'}`;
+    return `${this.where.name}, ${this.here?.way.name ?? this.where.between}`;
   }
 
   override get ending(): string[] {
-    return ENDING;
+    return this.where.ending;
   }
 
   override get marks(): Mark[] {
     if (this.settled) return [];
-    if (this.called) return [{ at: new Vector3(this.life.railway.door, PLATFORM.top + 1.4, PLATFORM.edge - 1), exit: true }];
+    const { away } = this.where;
+    const out = { at: Vector3.FromArray(away.mark), exit: true };
+    if (this.called) return [away.by === 'train' ? { at: new Vector3(this.life.railway.door, away.platform.top + 1.4, away.platform.edge - 1), exit: true } : out];
     const { here } = this;
     if (here) return here.state === 'shut' && this.known(here.way) !== 'dead' ? here.locks.filter((l) => l.alive).map((l) => ({ at: l.position, exit: false })) : [];
-    const right = this.exits.find(({ way }) => this.known(way) === 'right');
-    return right ? [{ at: new Vector3(right.way.at[0], PLATFORM.top + 1.4, right.way.at[1]), exit: true }] : [];
+    return this.exits.some(({ way }) => this.known(way) === 'right') ? [out] : [];
   }
 
   override get locksLeft(): number | null {
@@ -166,21 +188,73 @@ export class Escape extends Day {
       this.reinforce(dt);
       this.restock(dt);
       this.post();
-      this.hunt('It will not stop. Get out of downtown.');
+      this.hunt('It will not stop. Get out of here.');
       this.work(dt);
       this.repay(dt);
       if (!game.player.alive) this.end('captured');
-      else if (this.called && this.life.railway.boards(game.player.position)) this.end('escaped');
+      else if (this.away) this.leave();
     }
     const { warden } = this;
     if (!warden) return;
     warden.think(dt, game.director);
-    if (warden.broken) warden.leave();
-    if (warden.gone) this.dismissWarden();
+    // Until it is thrown into the river, if this is where it stands and fights.
+    if (warden.broken && warden !== this.boss) warden.leave();
+    if (warden.fallen && warden === this.boss) this.beaten();
+    if (warden.gone || warden.fallen) this.dismissWarden();
+  }
+
+  /** Whether the player is through. */
+  private get away(): boolean {
+    const { away } = this.where;
+    const p = this.game.player.position;
+    if (!this.called) return false;
+    if (away.by === 'train') return this.life.railway.boards(p);
+    const { from, to } = away;
+    return this.called.state === 'done' && p.x > from[0] && p.x < to[0] && p.y > from[1] && p.y < to[1] && p.z > from[2] && p.z < to[2];
+  }
+
+  /** Out of the city, or on to another part of it. */
+  private leave(): void {
+    if (!this.where.next) {
+      this.end('escaped');
+      return;
+    }
+    this.fragments += FRAGMENTS.boss;
+    this.winding = WIND_DOWN.boss;
+    this.standDown();
+  }
+
+  protected override showResult(): void {
+    if (this.outcome) super.showResult();
+    else this.turnPage();
+  }
+
+  protected override onwards(): void {
+    if (this.where.next) this.game.moveOn(this.where.next);
+  }
+
+  /** The one who is there to stop it, now that it has come to that. */
+  private callBoss(): void {
+    const { boss } = this.where;
+    if (!boss || this.boss) return;
+    const at = this.openSpot(this.game.player.position, BOSS[0], BOSS[1]);
+    if (boss === 'warden') {
+      this.dismissWarden();
+      this.boss = this.callWarden(at);
+    } else {
+      const enemy = this.game.director.spawn(boss, at);
+      if (enemy instanceof Boss) this.boss = enemy;
+    }
+    if (this.boss) this.announce(this.boss.info.name, this.boss.info.hint, LESSON);
+  }
+
+  private beaten(): void {
+    this.fragments += FRAGMENTS.boss;
+    this.boss = null;
   }
 
   protected override get mix(): Record<string, number> {
-    return MIX;
+    return this.where.mix;
   }
 
   protected override get middle(): Vector3 {
@@ -192,18 +266,21 @@ export class Escape extends Day {
     return this.plan.drops.filter(([a, b]) => Math.hypot(a - x, b - z) < AROUND).map(([a, b]) => new Vector3(a + (this.random() - 0.5) * 2, 0.15, b + (this.random() - 0.5) * 2));
   }
 
-  /** On the platform, where nothing down in the street is of any use. */
-  private get upstairs(): boolean {
-    return this.game.player.position.y > PLATFORM.top - 0.4;
+  /** Off the ground, where nothing down there is of any use. */
+  private get upstairs(): Ledge | null {
+    const { ledge } = this.where;
+    return ledge && this.game.player.position.y > ledge.top - 0.4 ? ledge : null;
   }
 
   protected override within(p: Vector3): boolean {
-    return this.upstairs ? p.y > PLATFORM.top - 0.4 && p.x > PLATFORM.x0 && p.x < PLATFORM.x1 && p.z < PLATFORM.edge : this.includes(p);
+    const { upstairs } = this;
+    return upstairs ? p.y > upstairs.top - 0.4 && p.x > upstairs.x0 && p.x < upstairs.x1 && p.z < upstairs.edge : this.includes(p);
   }
 
   protected override stockSpot(): Vector3 {
-    if (!this.upstairs) return super.stockSpot();
-    const { x0, x1, back, roof } = PLATFORM;
+    const { upstairs } = this;
+    if (!upstairs) return super.stockSpot();
+    const { x0, x1, back, roof } = upstairs;
     return new Vector3(x0 + 2 + this.random() * (x1 - x0 - 8), roof - 1.4, back + 0.9);
   }
 
@@ -218,30 +295,47 @@ export class Escape extends Day {
 
   protected override onDeath(kind: string, entity: Entity | undefined): void {
     super.onDeath(kind, entity);
+    if (kind === 'enemy' && entity && entity === this.boss) this.beaten();
     if (kind !== 'prop' || !entity) return;
     const exit = this.exits.find((e) => e.locks.includes(entity));
     if (!exit) return;
     this.game.events.emit('gate', { point: entity.position.clone() });
     if (exit.state !== 'shut' || exit.locks.some((l) => l.alive)) return;
     const { way } = exit;
+    const { alarm, away } = this.where;
     exit.state = 'working';
-    this.timer = WORKING[way.id];
-    this.works.start(way.id);
+    exit.left = way.takes;
     this.heat.add(ALARM);
-    if (way.pays) this.life.railway.hold(HOLD);
-    this.announce(way.starts, way.pays ? 'The alarm is out. It stops every train for three minutes.' : 'They know where you are.');
+    if (way.pays) {
+      if (away.by === 'train') this.life.railway.hold(alarm.seconds);
+      else this.sealed = alarm.seconds;
+    }
+    this.announce(way.starts, way.pays ? alarm.text : 'They know where you are.');
   }
 
   /** What comes of it, once it has run its course. */
   private work(dt: number): void {
-    const exit = this.exits.find((e) => e.state === 'working');
-    if (!exit || (this.timer -= dt) > 0) return;
+    this.sealed = Math.max(0, this.sealed - dt);
+    for (const exit of this.exits) {
+      if (exit.state !== 'working' || (!exit.way.pays && this.sealed > 0)) continue;
+      if (!exit.begun) {
+        exit.begun = true;
+        this.works.start(exit.way.id);
+        if (!exit.way.pays) this.callBoss();
+      }
+      if ((exit.left -= dt) <= 0) this.finish(exit);
+    }
+  }
+
+  private finish(exit: Exit): void {
     const { way } = exit;
     exit.state = 'done';
+    exit.clear?.();
     this.game.profile.learn(memory(way.id));
     this.announce(...way.lesson, LESSON);
     if (!way.pays) {
-      this.life.railway.stopAt(PLATFORM);
+      const { away } = this.where;
+      if (away.by === 'train') this.life.railway.stopAt(away.platform);
       return;
     }
     const { fragments, pick, heal } = way.pays;

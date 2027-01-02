@@ -472,6 +472,9 @@ canvas {
 #map .block {
   fill: rgb(22 24 30 / 0.86);
 }
+#map .water {
+  fill: rgb(46 92 104 / 0.85);
+}
 #map .rail {
   stroke: #9fc0b4;
   stroke-width: 2.5;

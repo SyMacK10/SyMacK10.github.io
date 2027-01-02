@@ -51,9 +51,20 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       const heavy = [...game.entities.all].filter((e) => e.kind === 'prop' && e.mass > 300 && Number.isFinite(e.mass));
       route.setObstacles([...heavy.map((e) => e.getBox()), ...game.director.barriers()], 0.45);
       route.compute(goal);
+      // Somebody stands right there: as if they did not.
+      if (!route.direction(p, way) && p.y > 0.5) {
+        route.setObstacles([], 0.45);
+        route.compute(goal);
+      }
     }
     device.move.x = device.move.y = 0;
-    if (!goal || !route?.direction(p, way)) return;
+    if (!goal) return;
+    if (!route?.direction(p, way)) {
+      // Down on the tracks: up again, on the side where the lights are. Or on top of something: off it.
+      if (p.y > 0.5) goal.subtractToRef(p, way).normalize();
+      else way.set(0, 0, -Math.sign(p.z));
+      if (p.y < 0.5 && game.player.grounded) device.held.add('jump');
+    }
     const s = Math.sin(game.camera.yaw);
     const c = Math.cos(game.camera.yaw);
     device.move.x = way.x * c - way.z * s;
@@ -89,7 +100,9 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     const exit = choose();
     // Not on the stairs, and not up there either.
     if (player.position.y < 2 && Vector3.Distance(player.position, climb[0]) > 5) rung = 0;
-    const upstairs = exit !== null && !exit.way.pays;
+    const away = game.escape?.where.away;
+    const upstairs = exit !== null && !exit.way.pays && away?.by === 'train';
+    const through = exit !== null && !exit.way.pays && away?.by === 'foot' ? Vector3.FromArray(away.mark) : null;
     device.held.clear();
     device.look.x = device.look.y = 0;
     if (day.phase === 'pick' || day.phase === 'tier') {
@@ -113,6 +126,13 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
 
     // Whoever stands in front of the stairs has to go first.
     const crowded = upstairs && p.y < 2.2 && enemies.some((e) => Vector3.Distance(e.position, p) < 6 && clear(e.center));
+    // Nothing keeps anyone here once it is open.
+    if (through && exit?.state === 'done') {
+      steer(through, dt);
+      if (Math.hypot(through.x - p.x, through.z - p.z) < 5 && clear(through)) push(through.subtract(p));
+      else walk(through, dt);
+      return;
+    }
     if (upstairs && !crowded && (exit.state !== 'shut' || rung < 3)) {
       // Nothing to lose and everything in the way.
       if (Math.random() < 0.05 && enemies.some((e) => Vector3.Distance(e.position, p) < 5)) device.held.add('ability2');
@@ -234,7 +254,8 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
         if (upstairs) return p.y < 2.2 ? climb[0] : climb[4];
         const next = exit.locks.find((l) => l.alive) ?? exit.locks[0];
         const [x, , z, yaw] = exit.way.locks[exit.locks.indexOf(next)];
-        return new Vector3(x + Math.sin(yaw) * 9, 0, z + Math.cos(yaw) * 9);
+        const d = [9, 7, 5, 3].find((n) => game.flow.isWalkable(new Vector3(x + Math.sin(yaw) * n, 0, z + Math.cos(yaw) * n))) ?? 3;
+        return new Vector3(x + Math.sin(yaw) * d, 0, z + Math.cos(yaw) * d);
       }
       if (boss) {
         // Round the arena, on the far side of whoever holds it.
@@ -251,6 +272,9 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
   };
 
   let still = 0;
+  /** How much longer to go to one side, and to which. */
+  let aside = 0;
+  let side = 1;
   const last = new Vector3();
   return (dt = 1 / 60): void => {
     act(dt);
@@ -259,9 +283,14 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       const wants = Math.hypot(device.move.x, device.move.y) > 0.3;
       still = wants && Vector3.Distance(last, game.player.position) < dt * 0.8 ? still + dt : Math.max(0, still - dt * 0.5);
       last.copyFrom(game.player.position);
-      if (still > 0.4) {
+      if (still > 0.4 && aside <= 0) {
+        side = -side;
+        aside = 0.5;
+        still = 0;
+      }
+      aside -= dt;
+      if (aside > 0) {
         device.held.add('jump');
-        const side = Math.floor(still) % 2 ? 1 : -1;
         [device.move.x, device.move.y] = [device.move.y * side, device.move.x * -side];
       }
     }
