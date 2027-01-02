@@ -1,4 +1,5 @@
 import type { Quality } from '../core/settings';
+import type { Looks } from './occlusion';
 
 export type Level = Exclude<Quality, 'auto'>;
 export const LEVELS: readonly Level[] = ['high', 'medium', 'low'];
@@ -12,13 +13,15 @@ export interface Detail {
   soften: boolean;
   /** Grain and joints in floors and walls that catch the light. */
   relief: boolean;
+  /** Corners and gaps get less light from around them. How closely to look for what is in the way, or null not to. */
+  occlusion: Looks | null;
 }
 
 /** What each level draws. */
 export const DETAIL: Record<Level, Detail> = {
-  high: { sharpness: 1.5, shadows: 2048, soften: true, relief: true },
-  medium: { sharpness: 1, shadows: 1024, soften: false, relief: true },
-  low: { sharpness: 0.7, shadows: 0, soften: false, relief: false },
+  high: { sharpness: 1.5, shadows: 2048, soften: true, relief: true, occlusion: { lines: 2, steps: 3 } },
+  medium: { sharpness: 1, shadows: 1024, soften: false, relief: true, occlusion: null },
+  low: { sharpness: 0.7, shadows: 0, soften: false, relief: false, occlusion: null },
 };
 
 /** Slower than this is worth doing something about, in ms. Leaves room for 50 Hz screens. */

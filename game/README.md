@@ -47,7 +47,7 @@ npm run build    # static files in dist/, works from any sub-path
 
 Menus work with the mouse, the arrow keys and the controller. While locked on to something that cannot be lifted, grab takes the nearest loose thing ahead.
 
-The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
+The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion). On automatic, quality steps down when frames take too long. Everything is saved in the browser.
 
 Add `?debug` to the address, or press the key left of 1, for the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
 
@@ -78,6 +78,7 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders 
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
 - **Material:** `finishes.json` says how rough and how metallic each finish is, and which finish every model, floor and part of a person has. A new model needs a line there.
 - **Light:** `WEATHER` in `src/render/setupRendering.ts` holds sun, sky, fog, surroundings and softness of shadows for each district. What shiny things reflect is worked out from the same values.
+- **Ambient occlusion:** reach, strength and fading distance are at the top of `src/render/occlusion.ts`; how closely it looks is in `quality.ts`. It only holds back light from the surroundings, never the sun.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
 - **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.

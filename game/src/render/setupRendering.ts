@@ -21,6 +21,7 @@ import type { Game } from '../Game';
 import type { PlacedModel } from '../world/LevelDef';
 import { Effects } from './Effects';
 import { environmentTexture, type Surroundings } from './environment';
+import { Occlusion } from './occlusion';
 import type { Detail } from './quality';
 import { installSoftShadows } from './softShadows';
 
@@ -173,6 +174,8 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
 
   scene.onAfterRenderObservable.addOnce(() => views.prepareGhosts(player.look.view));
 
+  const occlusion = Occlusion.create(scene, materials.occlusion);
+
   const effects = new Effects(game);
   scene.onBeforeRenderObservable.add(() => {
     const eye = game.camera.position;
@@ -186,7 +189,8 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     effects.update(scene.getEngine().getDeltaTime() / 1000);
   });
   return {
-    setDetail({ shadows: size, soften, relief }) {
+    setDetail({ shadows: size, soften, relief, occlusion: looks }) {
+      occlusion?.set(looks);
       materials.surface.bumpTexture = relief ? slabs.relief : null;
       sun.shadowEnabled = size > 0;
       if (size === 0) return;

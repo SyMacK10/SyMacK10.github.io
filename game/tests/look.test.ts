@@ -1,4 +1,8 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { pbrPixelShader } from '@babylonjs/core/Shaders/pbr.fragment';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -8,6 +12,8 @@ import finishes from '../src/data/finishes.json';
 import { ENEMIES, PROPS } from '../src/data';
 import { photograph, radiance, towards, type Surroundings } from '../src/render/environment';
 import { atlasFinish, finishOf, finishTable, tableSpot, zoneFinish } from '../src/render/finish';
+import { Occluded } from '../src/render/occluded';
+import { DETAIL } from '../src/render/quality';
 import { installSoftShadows } from '../src/render/softShadows';
 import { castPack, createGame } from './harness';
 
@@ -119,4 +125,43 @@ it.skipIf(!castPack)('has a finish for every zone of the people', () => {
   for (const [skin, zones] of Object.entries(castPack?.zones ?? {})) {
     for (const zone of Object.keys(zones)) expect(Object.keys(finishes.zones), skin).toContain(zone);
   }
+});
+
+describe('ambient occlusion', () => {
+  it('reaches every solid material, also those made later, and can be taken away again', async () => {
+    const { game } = await createGame({ seed: 5 });
+    const { occlusion, scene } = game.materials;
+    const on = (m: Material) => {
+      const defines = { OCCLUDED: false };
+      m.pluginManager?.getPlugin<Occluded>('Occluded')?.prepareDefines(defines);
+      return defines.OCCLUDED;
+    };
+    const solid = () => scene.materials.filter((m) => m.getClassName() === 'PBRMaterial');
+    expect(solid().length).toBeGreaterThan(5);
+    expect(solid().some(on)).toBe(false);
+    occlusion.texture = new Texture(null, scene);
+    Occluded.refresh(scene);
+    const late = game.materials.palette('late', 'crate');
+    expect(solid()).toContain(late);
+    expect(solid().every(on)).toBe(true);
+    occlusion.texture = null;
+    Occluded.refresh(scene);
+    expect(solid().some(on)).toBe(false);
+  });
+
+  it('is left out where speed matters more', () => {
+    expect(DETAIL.high.occlusion).not.toBeNull();
+    expect(DETAIL.medium.occlusion).toBeNull();
+    expect(DETAIL.low.occlusion).toBeNull();
+  });
+
+  // If Babylon renames one of these, the shader stops compiling, and only on a real graphics card.
+  it('finds what it needs in the shader it adds itself to', () => {
+    const shader = pbrPixelShader.shader + Object.values(ShaderStore.IncludesShadersStore).join('\n');
+    for (const name of ['finalIrradiance*=', 'vec3 finalRadianceScaled=', 'float NdotV=', 'vec3 surfaceAlbedo=', 'float roughness=']) {
+      expect(shader).toContain(name);
+    }
+    expect(pbrPixelShader.shader).toContain('#define CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION');
+    expect(pbrPixelShader.shader).toContain('#define CUSTOM_FRAGMENT_DEFINITIONS');
+  });
 });

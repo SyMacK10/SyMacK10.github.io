@@ -9,6 +9,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { OutlineState } from '../entities/BodyView';
+import { Occluded, type OcclusionMap } from './occluded';
 import { atlasFinish, finishOf, finishTable, type Finish } from './finish';
 
 const ATLAS = 'atlas';
@@ -30,6 +31,8 @@ interface Skin {
 export class Materials {
   /** Floors, walls and gates. Colour comes from the vertices, finish from a table they point into. */
   readonly surface: PBRMaterial;
+  /** What keeps light from around out of corners. */
+  readonly occlusion: OcclusionMap = { texture: null };
   private readonly outlines = new Map<string, StandardMaterial>();
   private readonly skins = new Map<string, Skin>();
   private readonly users = new Map<string, PBRMaterial[]>();
@@ -77,6 +80,7 @@ export class Materials {
     m.useMetallnessFromMetallicTextureBlue = true;
     // There is one sun.
     m.maxSimultaneousLights = 1;
+    new Occluded(m, this.occlusion);
     return m;
   }
 
