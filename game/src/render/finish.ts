@@ -29,7 +29,12 @@ export function finishTable(): { data: Uint8Array; width: number; height: number
   NAMES.forEach((name, i) => put(data, i * 4, FINISHES[name]));
   return { data, width: NAMES.length, height: 1 };
 }
-export const tableSpot = (surface: string): number => (NAMES.indexOf(named('surfaces', surface)) + 0.5) / NAMES.length;
+export const tableSpot = (surface: string): number => finishSpot(named('surfaces', surface));
+export function finishSpot(finish: string): number {
+  const i = NAMES.indexOf(finish);
+  if (i < 0) throw new Error(`Unknown finish "${finish}"`);
+  return (i + 0.5) / NAMES.length;
+}
 
 /** The atlas is a grid of colours this many across and down. */
 const CELLS = { across: 32, down: 16 };

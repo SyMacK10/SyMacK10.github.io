@@ -11,6 +11,9 @@ const times = (v: number) => `${v.toFixed(2).replace(/0$/, '')}×`;
 export interface Actions {
   play(): void;
   character: (() => void) | null;
+  /** To the crossing downtown, which is not part of a day yet, and back from there. */
+  downtown(): void;
+  leave(): void;
   settings(): void;
   credits(): void;
   back(): void;
@@ -25,6 +28,7 @@ export function titlePage(page: Page, game: Game, act: Actions): void {
   const { profile } = game;
   page.button(profile.runs > 0 ? 'Wake up' : 'Begin', act.play, true);
   if (act.character) page.button('Character', act.character);
+  page.button('Downtown preview', act.downtown);
   page.button('Settings', act.settings);
   page.button('Credits', act.credits);
   const days = profile.runs === 1 ? '1 day' : `${profile.runs} days`;
@@ -42,6 +46,7 @@ export function pausePage(page: Page, game: Game, act: Actions): void {
       act.sure('Give up?', 'The day ends here. You keep the fragments you have gathered.', 'Give up', act.giveUp),
     );
   }
+  if (game.life) page.button('Leave downtown', act.leave);
   const { device } = game.input;
   page.facts(CONTROLS.filter((c) => (c.tier ?? 1) <= game.tier).map((c) => [c.does, c.keys[device]]));
 }

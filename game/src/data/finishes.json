@@ -21,7 +21,12 @@
     "armour": [0.4, 0.25],
     "iron": [0.5, 0.55],
     "steel": [0.34, 0.8],
-    "visor": [0.1, 0]
+    "visor": [0.1, 0],
+    "carpaint": [0.16, 0],
+    "carglass": [0.04, 0],
+    "glassware": [0.12, 0],
+    "chrome": [0.18, 1],
+    "stainless": [0.3, 0.9]
   },
   "models": {
     "crate": "wood", "carton": "card", "bench": "wood", "table": "wood", "pallet": "wood",

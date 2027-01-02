@@ -1,10 +1,10 @@
 import type { Engine } from '@babylonjs/core/Engines/engine';
 import type { Game } from '../Game';
-import { DETAIL, EFFECT_IDS, LEVELS, without, type Effect, type Level } from '../render/quality';
+import { DETAIL, EFFECTS, EFFECT_IDS, LEVELS, without, type Effect, type Level } from '../render/quality';
 import type { Rendering } from '../render/setupRendering';
 import { GpuClock } from './GpuClock';
 import type { Machine, Reading, Sample } from './report';
-import { HEAVIEST, repeatably, Take, VIEWS, type View } from './views';
+import { BUSIEST, HEAVIEST, repeatably, Take, VIEWS, type View } from './views';
 
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
@@ -88,7 +88,7 @@ export async function benchmark(game: Game, rendering: Rendering, options: Optio
 
   const readings: Reading[] = [
     ...views.flatMap((view) => levels.map((level) => ({ view: view.id, level, off: null, samples: [] }))),
-    ...effects.map((off) => ({ view: HEAVIEST, level: 'high' as const, off, samples: [] })),
+    ...effects.map((off) => ({ view: 'downtown' in EFFECTS[off] ? BUSIEST : HEAVIEST, level: 'high' as const, off, samples: [] })),
   ];
   const lengths = new Map<Reading, number>();
 

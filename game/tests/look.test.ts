@@ -9,6 +9,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { describe, expect, it } from 'vitest';
 import manifest from '../src/assets/pack.json';
 import finishes from '../src/data/finishes.json';
+import { built } from '../src/city/models';
 import { ENEMIES, PROPS } from '../src/data';
 import { photograph, radiance, towards, type Surroundings } from '../src/render/environment';
 import { atlasFinish, finishOf, finishTable, tableSpot, zoneFinish } from '../src/render/finish';
@@ -29,7 +30,8 @@ const DAY: Surroundings = {
 describe('finishes', () => {
   it('has one for everything that can be built', () => {
     for (const model of Object.keys(manifest.meshes)) expect(() => finishOf(model), model).not.toThrow();
-    for (const { model } of Object.values(PROPS)) expect(() => finishOf(model), model).not.toThrow();
+    // What is built in code says for each of its parts what it is made of.
+    for (const { model } of Object.values(PROPS)) if (!built(model)) expect(() => finishOf(model), model).not.toThrow();
     for (const { model } of Object.values(ENEMIES)) if (model) expect(() => finishOf(model), model).not.toThrow();
     for (const surface of Object.keys(finishes.surfaces)) expect(() => tableSpot(surface), surface).not.toThrow();
     expect(() => finishOf('unheard of')).toThrow(/finish/);

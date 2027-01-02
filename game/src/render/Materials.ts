@@ -9,6 +9,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { OutlineState } from '../entities/BodyView';
+import { Painted } from '../city/Painted';
 import { Occluded, type OcclusionMap } from './occluded';
 import { atlasFinish, finishOf, finishTable, type Finish } from './finish';
 
@@ -33,6 +34,8 @@ export class Materials {
   readonly surface: PBRMaterial;
   /** What keeps light from around out of corners. */
   readonly occlusion: OcclusionMap = { texture: null };
+  private table: BaseTexture | null = null;
+  private readonly built: PBRMaterial[] = [];
   private readonly outlines = new Map<string, StandardMaterial>();
   private readonly skins = new Map<string, Skin>();
   private readonly users = new Map<string, PBRMaterial[]>();
@@ -50,6 +53,8 @@ export class Materials {
     const table = this.finish(finishTable());
     table.coordinatesIndex = 1;
     this.surface.metallicTexture = table;
+    this.table = table;
+    for (const m of this.built) m.metallicTexture = table;
   }
 
   /** A texture of roughness and metal. Blended between pixels only when asked to. */
@@ -71,7 +76,8 @@ export class Materials {
     return this.use(m, skin ?? ATLAS);
   }
 
-  private lit(name: string, [roughness, metal]: Finish): PBRMaterial {
+  /** Made of one thing unless a texture says otherwise. */
+  lit(name: string, [roughness, metal]: Finish): PBRMaterial {
     const m = new PBRMaterial(name, this.scene);
     m.roughness = roughness;
     m.metallic = metal;
@@ -99,8 +105,20 @@ export class Materials {
     return m;
   }
 
+  /** For models made in code, which carry their colours and finishes themselves. */
+  plain(name: string): PBRMaterial {
+    const m = this.lit(name, [1, 1]);
+    m.metallicTexture = this.table;
+    new Painted(m);
+    this.built.push(m);
+    return m;
+  }
+
   ghost(name: string, model: string, skin?: string): PBRMaterial {
-    const m = this.palette(name, model, skin);
+    return this.seeThrough(this.palette(name, model, skin));
+  }
+
+  seeThrough(m: PBRMaterial): PBRMaterial {
     m.transparencyMode = Material.MATERIAL_ALPHABLEND;
     // Write depth so overlapping parts of one body do not show through each other.
     m.needDepthPrePass = true;

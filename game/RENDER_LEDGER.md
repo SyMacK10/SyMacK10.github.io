@@ -6,13 +6,51 @@ What the picture costs, one entry per change to it, newest first.
 2. Press **Copy for the ledger** and paste the entry here, above the last one. Say what changed.
 3. Compare only entries from the same computer and browser.
 
-The measurement counts if the two rounds are within 5% of each other. A change that costs more than it is worth is reverted, not tuned around.
+The measurement counts if the usual frame of the two rounds is within 5% or 0.4 ms of each other. A change that costs more than it is worth is reverted, not tuned around.
 
 **Reading the table.** *Frame* is the time from the start of the game's work until the graphics card was done. 60 fps leaves 16.7 ms. *Game* (rules and physics) and *Drawing* (telling the card what to draw) are the processor's part, *Card* is the card's own work, which only some browsers tell. If *Card* is most of a frame, fewer or cheaper pixels and triangles help; if not, fewer draw calls or less work in the game do. Screens do not hold the measurement back to their own rate. In play the processor starts on the next frame while the card still draws, so a frame takes a little less there.
 
 Draw calls and triangles are the same on every computer, give or take 1%.
 
 ## Entries
+
+### 2027-01-02 · One downtown crossing
+
+New view, **Downtown**: towers, elevated rail, moving traffic, 84 pedestrians, signals, signs and a street that mirrors. Draw calls and triangles only; **times on a real graphics card are still to be measured.** The four older views are the same to the pixel as before.
+
+| View | Quality | Draw calls | Triangles | In shadows |
+| --- | ---: | ---: | ---: | ---: |
+| Downtown | High | 195 | 882k | 260k |
+| Downtown | Medium | 116 | 588k | 260k |
+| Downtown | Low | 68 | 327k | 0k |
+
+The hero, and agents more than 22 m away, are left out of the mirror: 25 draw calls and 150k triangles fewer on high.
+
+### 2027-01-01 · First times on a real graphics card
+
+Measured on the game as of "Shadows skip what lies outside their map", before downtown. ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max), Chrome 159, 1920 × 1080. Times in ms. **Not the mid-range laptop the game is meant for:** this says the game has room to grow on a fast computer, not that the target holds. Rounds were compared by their average then, which a few stalls can shift; now by their usual frame.
+
+| View | Quality | Frame | Slowest 1% | Game | Drawing | Card | Draw calls | Triangles | In shadows | Rounds apart |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Street, wide | High | 3.1 | 13.7 | 0.3 | 0.7 | 1.3 | 125 | 305k | 78k | 14.8% |
+| Street, wide | Medium | 1.6 | 4.2 | 0.2 | 0.5 | 0.4 | 87 | 238k | 78k | 14.6% |
+| Street, wide | Low | 1.2 | 3.4 | 0.2 | 0.3 | 0.3 | 57 | 160k | 0k | 16.4% |
+| Hero, close | High | 2.5 | 3.8 | 0.3 | 0.4 | 1.2 | 44 | 127k | 78k | 7.8% |
+| Hero, close | Medium | 1.4 | 4.4 | 0.2 | 0.3 | 0.4 | 37 | 105k | 78k | 6.8% |
+| Hero, close | Low | 1.1 | 4.2 | 0.2 | 0.2 | 0.3 | 7 | 27k | 0k | 9.3% |
+| Rail yard, wide | High | 3.1 | 7.5 | 0.3 | 0.7 | 1.4 | 105 | 290k | 81k | 11.6% |
+| Rail yard, wide | Medium | 1.8 | 4.4 | 0.3 | 0.6 | 0.5 | 75 | 219k | 81k | 20.6% |
+| Rail yard, wide | Low | 1.3 | 3.6 | 0.2 | 0.4 | 0.3 | 53 | 138k | 0k | 0.8% |
+| Load test | High | 4.6 | 12.4 | 0.8 | 1.2 | 1.6 | 194 | 706k | 212k | 6.5% |
+| Load test | Medium | 3.2 | 6.6 | 0.8 | 1.0 | 0.6 | 133 | 506k | 212k | 22.8% |
+| Load test | Low | 2.6 | 5.9 | 0.7 | 0.7 | 0.5 | 80 | 293k | 0k | 20.2% |
+
+| Effect, load test on high | Frame | Card |
+| --- | ---: | ---: |
+| Shadows | 1.6 | 1.0 |
+| Shadows that soften | 0.9 | 0.7 |
+| Ambient occlusion | 0.8 | 0.2 |
+| Relief | 0.3 | 0.1 |
 
 ### 2027-01-02 · Shadows skip what lies outside their map
 

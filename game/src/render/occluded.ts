@@ -8,6 +8,8 @@ import type { Scene } from '@babylonjs/core/scene';
 /** How much of its surroundings each point on the screen sees, and one over its distance. Null while nobody works it out. */
 export interface OcclusionMap {
   texture: BaseTexture | null;
+  /** Says that nothing is in the way of anything. */
+  nothing?: BaseTexture;
 }
 
 const NAME = 'Occluded';
@@ -92,8 +94,9 @@ export class Occluded extends MaterialPluginBase {
     };
   }
 
-  override bindForSubMesh(uniforms: UniformBuffer, _scene: Scene, engine: Engine): void {
-    const { texture } = this.map;
+  override bindForSubMesh(uniforms: UniformBuffer, scene: Scene, engine: Engine): void {
+    // Seen in a mirror, everything is somewhere else on the screen.
+    const texture = scene._mirroredCameraPosition ? this.map.nothing : this.map.texture;
     if (!this.on || !texture) return;
     const { width, height } = texture.getSize();
     uniforms.updateFloat2('occlusionScale', width / engine.getRenderWidth(), height / engine.getRenderHeight());

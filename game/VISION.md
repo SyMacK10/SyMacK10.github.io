@@ -27,9 +27,9 @@ The story is told in scenes between runs: how the player got the powers, and why
 | Force Unleashed powers | Grab, throw, shove, debris shield, ring blast, hover, singularity | There |
 | Time and elements | None. Four shared ability slots are ready for them | Planned |
 | Three or four ways, dead ends | One straight street, 40 m wide, in each district. Blocks in random order | **Far** |
-| Skyscrapers | Bright toy houses, at most 15 m tall | **Far** |
-| Traffic | Parked cars. Only trains move | Far |
-| Pedestrians | None | Far |
+| Skyscrapers | One crossing with towers, elevated rail and wet streets, to try from the title page. The four districts are still bright toy houses | Begun |
+| Traffic | At the crossing: cars that keep to lanes and signals, brake, can be lifted and thrown | Begun |
+| Pedestrians | At the crossing: they walk, wait at signals and flee. Nothing touches them yet | Begun |
 
 ## What changes from concept v0.4
 

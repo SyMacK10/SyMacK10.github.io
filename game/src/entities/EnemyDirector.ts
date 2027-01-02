@@ -139,6 +139,6 @@ export class EnemyDirector implements EnemyContext {
 
 /** Prop mix for the stress test: only things that can be thrown. */
 export const STRESS_PROPS = Object.keys(PROPS).filter((type) => {
-  const { weight, blast } = PROPS[type];
-  return weight !== undefined && weight < OBSTACLE_WEIGHT && !blast && !type.endsWith('Shield');
+  const { weight, blast, city } = PROPS[type];
+  return !city && weight !== undefined && weight < OBSTACLE_WEIGHT && !blast && !type.endsWith('Shield');
 });

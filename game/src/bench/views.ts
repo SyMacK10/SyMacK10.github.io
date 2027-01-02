@@ -1,11 +1,14 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { seeded } from '../core/random';
+import { layOutCrossing } from '../city/plan';
 import type { Game } from '../Game';
 
 export interface View {
   id: string;
   name: string;
   district: number;
+  /** At the downtown crossing instead. */
+  downtown?: boolean;
   /** Where the lens is and what it looks at, in metres from where the player starts. */
   from: [number, number, number];
   at: [number, number, number];
@@ -19,9 +22,12 @@ export const VIEWS: readonly View[] = [
   { id: 'hero', name: 'Hero, close', district: 0, from: [-0.7, 0.75, 2.1], at: [0, 0.1, 0] },
   { id: 'yard', name: 'Rail yard, wide', district: 2, from: [5, 5, -3], at: [-2, 0, 22] },
   { id: 'load', name: 'Load test', district: 0, from: [0.6, 1.1, -3.4], at: [0.4, 0.2, 12], crowd: [20, 150] },
+  { id: 'crossing', name: 'Downtown crossing', district: 0, downtown: true, from: [-2.4, 1.3, -5], at: [-1.2, 4.2, 30], crowd: [20, 150] },
 ];
 /** What the game has to cope with at 60 frames a second. */
 export const HEAVIEST = 'load';
+/** The same number of enemies and props, in the city as it is meant to be. */
+export const BUSIEST = 'crossing';
 
 const SEED = 5;
 const STEP = 1 / 60;
@@ -53,7 +59,11 @@ export class Take {
     view: View,
   ) {
     repeatably(this.random, () => {
-      game.reset(SEED);
+      if (view.downtown) game.visit(layOutCrossing());
+      else {
+        game.visit(null);
+        game.reset(SEED);
+      }
       if (view.district > 0) game.travel(view.district);
       game.camera.shake = 0;
       if (view.crowd) game.spawnStress(...view.crowd);

@@ -16,6 +16,8 @@ export interface Surroundings {
   ground: Color3;
   /** Rows of walls left and right, `height` tall for every metre they are away. */
   walls?: { color: Color3; height: number };
+  /** Towers left and right instead, of uneven height: how far away they stand, and how tall the lowest and the tallest are. */
+  towers?: { color: Color3; away: number; low: number; high: number };
   /** Lamps in a ceiling that lies on top of the walls. */
   lamps?: { color: Color3; ceiling: Color3 };
   /** Where the sun is, for the glow around it. The sun itself is a light of its own. */
@@ -28,6 +30,22 @@ const TUBE = { side: 0.34, wide: 0.07, long: 0.8, every: 1.6 };
 
 const between = new Color3();
 
+/** Every so many metres another tower stands, with a tone of its own and lighter and darker floors. */
+const PLOT = 21;
+const dice = (i: number) => Math.abs(Math.sin(i * 127.1 + 31.7) * 43758.5453) % 1;
+
+function behindTower({ color, away, low, high }: NonNullable<Surroundings['towers']>, x: number, y: number, z: number): boolean {
+  const t = away / Math.max(1e-3, Math.abs(x));
+  const plot = Math.floor((z * t) / PLOT) + (x > 0 ? 500 : 0);
+  const at = y * t;
+  if (at > low + (high - low) * dice(plot)) return false;
+  // The lower, the less of the sky it sees.
+  const tone = (0.55 + 0.9 * dice(plot + 77)) * (0.45 + 0.55 * Math.min(1, at / 60));
+  const floor = Math.floor(at / 4) % 2 ? 1.12 : 0.88;
+  between.set(color.r * tone * floor, color.g * tone * floor, color.b * tone * floor);
+  return true;
+}
+
 /** The light that arrives from one direction. */
 export function radiance(s: Surroundings, x: number, y: number, z: number, out: number[]): void {
   const side = Math.abs(x);
@@ -35,6 +53,8 @@ export function radiance(s: Surroundings, x: number, y: number, z: number, out: 
   let glow = 0;
   if (y < 0) {
     c = s.ground;
+  } else if (s.towers && behindTower(s.towers, x, y, z)) {
+    c = between;
   } else if (s.walls && y < s.walls.height * side) {
     c = s.walls.color;
   } else if (s.lamps) {

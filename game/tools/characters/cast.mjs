@@ -123,7 +123,22 @@ export const CAST = {
       return (h < 16 || h > 345) && s > 0.42 && v > 0.2 ? 'trim' : 'suit';
     },
   },
+  ...passersby({
+    layla: 'layla-salameh', daniel: 'daniel-quay', earl: 'earl-yazzie',
+    boleslaw: 'boleslaw-kaminski', dario: 'dario-marsh', valeria: 'valeria-mamani',
+  }),
 };
+
+/** People in the street, and the same again for further away. There are many of them and none is looked at for long. They wear what they came in. */
+function passersby(ids) {
+  const plain = { zones: ['fixed', 'suit'], zoneOf: () => 'suit' };
+  return Object.fromEntries(
+    Object.entries(ids).flatMap(([name, id]) => [
+      [`walker-${name}`, { id, triangles: 2200, texture: 512, ...plain }],
+      [`far-walker-${name}`, { id, triangles: 600, texture: 256, ...plain }],
+    ]),
+  );
+}
 
 /** White gear with purple panels: the purple is what gets repainted. */
 function glasshouse(r, g, b, at) {

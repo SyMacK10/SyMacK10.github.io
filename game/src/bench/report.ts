@@ -1,5 +1,5 @@
 import { EFFECTS, LEVELS, type Effect, type Level } from '../render/quality';
-import { HEAVIEST, VIEWS } from './views';
+import { BUSIEST, HEAVIEST, VIEWS } from './views';
 
 /** One view at one level, drawn for a while. Times in ms. */
 export interface Sample {
@@ -40,19 +40,27 @@ export interface Summary {
   draws: number;
   triangles: number;
   shadowTriangles: number;
-  /** How far apart the rounds were, as a share of the average. */
+  /** How far apart the usual frames of the rounds were: as a share, and in ms. */
   apart: number;
+  gap: number;
 }
 
 export const BUDGET = 1000 / 60;
-/** Rounds further apart than this say more about the computer than about the game. */
+/** Rounds further apart than this, as a share and in ms, say more about the computer than about the game. */
 export const AGREE = 0.05;
+export const AGREE_MS = 0.4;
 
+/** A few stalls shift an average, but not this. */
+const median = (values: number[]) => {
+  const s = [...values].sort((a, b) => a - b);
+  return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
+};
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
 export function summarise({ samples }: Reading): Summary {
   const all = samples.flatMap((s) => s.frames).sort((a, b) => b - a);
-  const rounds = samples.map((s) => mean(s.frames));
+  const rounds = samples.map((s) => median(s.frames));
+  const gap = Math.max(...rounds) - Math.min(...rounds);
   const average = mean(all);
   const gpu = samples.map((s) => s.gpu).filter((v) => v !== null);
   const of = (pick: (s: Sample) => number) => mean(samples.map(pick));
@@ -65,28 +73,28 @@ export function summarise({ samples }: Reading): Summary {
     draws: of((s) => s.draws),
     triangles: of((s) => s.triangles),
     shadowTriangles: of((s) => s.shadowTriangles),
-    apart: (Math.max(...rounds) - Math.min(...rounds)) / average,
+    apart: gap / mean(rounds),
+    gap,
   };
 }
 
 export type Verdict = 'holds' | 'dips' | 'misses';
 
-/** Whether a level keeps up with a 60 Hz screen in the heaviest view. */
-export function verdict(readings: readonly Reading[], level: Level): Verdict | null {
-  const reading = readings.find((r) => r.view === HEAVIEST && r.level === level && !r.off);
+/** Whether a level keeps up with a 60 Hz screen in one view, usually the heaviest. */
+export function verdict(readings: readonly Reading[], level: Level, view = HEAVIEST): Verdict | null {
+  const reading = readings.find((r) => r.view === view && r.level === level && !r.off);
   if (!reading) return null;
   const { average, slowest } = summarise(reading);
   return slowest <= BUDGET ? 'holds' : average <= BUDGET ? 'dips' : 'misses';
 }
 
-/** What each effect adds to a frame in the heaviest view, in ms, dearest first. */
+/** What each effect adds to a frame in the view it is tried in, in ms, dearest first. */
 export function prices(readings: readonly Reading[]): { effect: Effect; frame: number; gpu: number | null }[] {
-  const full = readings.find((r) => r.view === HEAVIEST && r.level === 'high' && !r.off);
-  if (!full) return [];
-  const all = summarise(full);
+  const fullOf = (r: Reading) => readings.find((other) => other.view === r.view && other.level === 'high' && !other.off);
   return readings
-    .filter((r) => r.off)
+    .filter((r) => r.off && fullOf(r))
     .map((r) => {
+      const all = summarise(fullOf(r) as Reading);
       const less = summarise(r);
       return {
         effect: r.off as Effect,
@@ -101,9 +109,9 @@ export function prices(readings: readonly Reading[]): { effect: Effect; frame: n
 export const isSoftware = (card: string): boolean => /swiftshader|llvmpipe|softpipe|basic render/i.test(card);
 
 const VERDICTS: Record<Verdict, string> = {
-  holds: 'holds 60 fps in the load test',
-  dips: 'averages 60 fps in the load test, but dips below',
-  misses: 'does not reach 60 fps in the load test',
+  holds: 'holds 60 fps',
+  dips: 'averages 60 fps, but dips below,',
+  misses: 'does not reach 60 fps',
 };
 export const LEVEL_NAMES: Record<Level, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
@@ -113,10 +121,12 @@ export function findings(readings: readonly Reading[], machine: Machine): string
   const software = isSoftware(machine.card);
   if (software) out.push('The browser drew without the graphics card, so these times say nothing about 60 fps. Draw calls and triangles are right.');
   for (const level of software ? [] : LEVELS) {
-    const v = verdict(readings, level);
-    if (v) out.push(`${LEVEL_NAMES[level]} ${VERDICTS[v]}.`);
+    for (const [view, where] of [[HEAVIEST, 'in the load test'], [BUSIEST, 'downtown']]) {
+      const v = verdict(readings, level, view);
+      if (v) out.push(`${LEVEL_NAMES[level]} ${VERDICTS[v]} ${where}.`);
+    }
   }
-  const apart = Math.max(...readings.map((r) => summarise(r).apart));
+  const apart = Math.max(0, ...readings.map(summarise).filter((s) => s.gap > AGREE_MS).map((s) => s.apart));
   if (apart > AGREE) out.push(`The two rounds differ by up to ${Math.round(apart * 100)}%. Plug in the charger, close other programs and measure again.`);
   return out;
 }
@@ -168,7 +178,7 @@ export function ledgerEntry(readings: readonly Reading[], machine: Machine, date
       .map((line) => `- ${line}`)
       .join('\n'),
     markdown(speedTable(readings)),
-    'What each effect adds in the load test on high:',
+    'What each effect adds on high, in the load test, or downtown if it is only to be seen there:',
     markdown(priceTable(readings)),
     '',
   ].join('\n\n');

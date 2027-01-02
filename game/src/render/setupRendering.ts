@@ -21,6 +21,7 @@ import type { Game } from '../Game';
 import type { PlacedModel } from '../world/LevelDef';
 import { Effects } from './Effects';
 import { environmentTexture, type Surroundings } from './environment';
+import { Mirror } from './mirror';
 import { Occlusion } from './occlusion';
 import type { Detail } from './quality';
 import { installSoftShadows } from './softShadows';
@@ -37,6 +38,7 @@ interface Weather {
   ambient: number;
   ground: Color3;
   walls?: { color: Color3; height: number };
+  towers?: Surroundings['towers'];
   sun: number;
   sunColor: Color3;
   from: Vector3;
@@ -93,6 +95,19 @@ const WEATHER: Record<Theme, Weather> = {
     from: new Vector3(0.8, -0.75, -0.5),
     blur: 0.035,
   },
+  // After rain, under one closed cloud: light from everywhere and hardly a shadow.
+  downtown: {
+    haze: new Color3(0.6, 0.655, 0.705),
+    zenith: new Color3(0.72, 0.76, 0.79),
+    fog: [22, 245],
+    ambient: 1.55,
+    ground: new Color3(0.36, 0.36, 0.37),
+    towers: { color: new Color3(0.4, 0.41, 0.43), away: 15, low: 38, high: 130 },
+    sun: 1.15,
+    sunColor: new Color3(0.94, 0.97, 1),
+    from: new Vector3(-0.28, -1, 0.34),
+    blur: 0.16,
+  },
 };
 const LAMPS = { color: new Color3(7, 7.6, 7.4), ceiling: new Color3(0.05, 0.06, 0.07) };
 /** How bright the sky is around the sun, as a share of the sun's own colour. */
@@ -100,9 +115,14 @@ const GLOW = 1.6;
 
 /** Shadows are drawn this far around the player and no farther. */
 const SHADOW_REACH = 34;
+/** How far one can see downtown. */
+const CITY_SIGHT = 300;
 const SHADOW_MAP = 2048;
 /** How far arms and legs may stick out of the sphere around a body. */
 const LIMBS = 1;
+/** Things farther away than this leave no mark on a wet street: models with many corners, and others. */
+const MIRROR_REACH = [22, 70];
+const COSTLY = 9000;
 /** From the sun to the nearest and the farthest thing that matters. */
 const SHADOW_DEPTH = [1, 110];
 
@@ -133,10 +153,16 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   // Fade out towards the edge of the map.
   shadows.frustumEdgeFalloff = 0.25;
   shadows.addShadowCaster(player.look.view.skin);
+  /** Whoever and whatever moves. */
+  const bodies = new Set<AbstractMesh>();
   views.onCaster = (mesh) => {
     shadows.addShadowCaster(mesh, false);
+    bodies.add(mesh);
     // The generator does not notice a mesh going away.
-    mesh.onDisposeObservable.addOnce(() => shadows.removeShadowCaster(mesh, false));
+    mesh.onDisposeObservable.addOnce(() => {
+      shadows.removeShadowCaster(mesh, false);
+      bodies.delete(mesh);
+    });
   };
   // Left to itself, the generator draws everything in the district, however far outside its map.
   const near: AbstractMesh[] = [];
@@ -145,6 +171,11 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     const toMap = shadows.getTransformMatrix();
     near.length = 0;
     for (const mesh of all ?? []) {
+      // Many in one, spread out over the street.
+      if (mesh.hasThinInstances) {
+        near.push(mesh);
+        continue;
+      }
       const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
       Vector3.TransformCoordinatesToRef(centerWorld, toMap, middle);
       const edge = 1 + (radiusWorld + LIMBS) / SHADOW_REACH;
@@ -155,6 +186,7 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   const casters = new Set<AbstractMesh>();
   let tubes: Mesh | null = null;
   const sky = buildSky(scene);
+  const sight = game.camera.camera.maxZ;
   const surroundings = new Map<Weather, BaseTexture>();
   const applyWeather = (w: Weather) => {
     scene.clearColor = Color4.FromColor3(w.haze, 1);
@@ -173,12 +205,17 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   applyWeather(WEATHER.street);
   game.onLevel = (level) => {
     applyWeather(WEATHER[game.theme]);
+    level.city?.looks.paint();
+    mirror.show(level.city?.looks ?? null);
+    // The city is longer than any district.
+    game.camera.camera.maxZ = level.city ? CITY_SIGHT : sight;
+    sky.scaling.setAll(level.city ? CITY_SIGHT / sight : 1);
     for (const mesh of casters) shadows.removeShadowCaster(mesh, false);
     casters.clear();
     tubes?.dispose();
     const lamps = level.def.decor.filter((d) => d.model === LAMP);
     tubes = lamps.length > 0 ? lightTubes(scene, lamps) : null;
-    for (const mesh of [level.mesh, ...level.scenery]) {
+    for (const mesh of level.city ? level.city.casters : [level.mesh, ...level.scenery]) {
       if (mesh.name.startsWith(LAMP)) continue;
       shadows.addShadowCaster(mesh, false);
       casters.add(mesh);
@@ -191,6 +228,22 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   scene.onAfterRenderObservable.addOnce(() => views.prepareGhosts(player.look.view));
 
   const occlusion = Occlusion.create(scene, materials.occlusion);
+
+  const reflected: AbstractMesh[] = [];
+  const mirror = new Mirror(scene, () => {
+    const { city } = game.level;
+    reflected.length = 0;
+    if (!city) return reflected;
+    reflected.push(sky, ...city.reflected, player.look.view.skin);
+    const { x, z } = game.camera.position;
+    for (const mesh of bodies) {
+      if (mesh === player.look.view.skin || !mesh.isEnabled() || !mesh.isVisible) continue;
+      const p = mesh.getAbsolutePosition();
+      const reach = mesh.getTotalIndices() > COSTLY ? MIRROR_REACH[0] : MIRROR_REACH[1];
+      if (mesh.hasThinInstances || (Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach)) reflected.push(mesh);
+    }
+    return reflected;
+  });
 
   const effects = new Effects(game);
   scene.onBeforeRenderObservable.add(() => {
@@ -205,8 +258,9 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
     effects.update(scene.getEngine().getDeltaTime() / 1000);
   });
   return {
-    setDetail({ shadows: size, soften, relief, occlusion: looks }) {
+    setDetail({ shadows: size, soften, relief, occlusion: looks, reflections }) {
       occlusion?.set(looks);
+      mirror.set(reflections);
       materials.surface.bumpTexture = relief ? slabs.relief : null;
       sun.shadowEnabled = size > 0;
       if (size === 0) return;
@@ -238,6 +292,7 @@ function surroundingsOf(w: Weather): Surroundings {
     zenith: pale(w.zenith),
     ground: light(w.ground),
     walls: w.walls && { color: light(w.walls.color), height: w.walls.height },
+    towers: w.towers && { ...w.towers, color: light(w.towers.color) },
     lamps: w === WEATHER.subway ? LAMPS : undefined,
     sun: w.from.normalizeToNew().negateInPlace(),
     glow: light(w.sunColor).scaleInPlace(GLOW),

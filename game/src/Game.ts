@@ -34,6 +34,9 @@ import { Feel } from './feel/Feel';
 import { ASSIST_CONE, applyAimAssist, type AssistTarget } from './input/aimAssist';
 import { InputManager } from './input/InputManager';
 import { LockOn } from './input/LockOn';
+import { CityLife } from './city/CityLife';
+import { CityLooks } from './city/CityLooks';
+import { Crowd } from './city/Crowd';
 import { Modifiers } from './modifiers/Modifiers';
 import { ImpactSystem } from './physics/ImpactSystem';
 import { PhysicsWorld } from './physics/PhysicsWorld';
@@ -114,6 +117,13 @@ export class Game {
   /** Runs played so far; goes up on every reset. */
   resets = 0;
 
+  /** Null until there is a city to look at. */
+  cityLooks: CityLooks | null = null;
+  /** Traffic, trains and people, while the player is in the city. */
+  life: CityLife | null = null;
+
+  /** Draws the people in the street. Kept once built. */
+  private crowd: Crowd | null = null;
   private readonly scenery: SceneryModels;
   private readonly impacts: ImpactSystem;
   private readonly feel: Feel;
@@ -121,6 +131,7 @@ export class Game {
   private layout: DistrictLayout | null = null;
   private random = seeded(1);
   private seed: number;
+  private room: LevelDef | null;
 
   constructor(
     readonly scene: Scene,
@@ -129,6 +140,7 @@ export class Game {
     readonly tuning: Tuning,
     private readonly options: GameOptions,
   ) {
+    this.room = options.room ?? null;
     this.seed = options.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.profile = options.profile ?? new Profile();
     this.physics = new PhysicsWorld(scene, havok);
@@ -225,7 +237,7 @@ export class Game {
 
   /** What kind of place this is, for light and sky. */
   get theme(): Theme {
-    return this.layout?.def.theme ?? 'street';
+    return this.level.def.theme ?? this.layout?.def.theme ?? 'street';
   }
 
   /** Powers do not work where the player is standing. */
@@ -283,6 +295,7 @@ export class Game {
     }
     for (const entity of this.entities.all) entity.updateView(dt);
     this.player.updateView();
+    this.life?.show();
     if (!this.run && !this.player.alive) {
       this.events.emit('death', { kind: 'player', entity: undefined });
       this.reset();
@@ -297,7 +310,9 @@ export class Game {
     this.clear();
     this.modifiers.clear();
     this.resets++;
-    if (!this.options.room) {
+    if (this.room) {
+      this.setTier(this.room.tier ?? this.tier);
+    } else {
       this.setTier(1);
       this.seed = seed ?? (this.seed * 48271 + 11) % 2147483647;
       this.load(this.plan(0));
@@ -305,6 +320,14 @@ export class Game {
     this.player.reset(vec3(this.level.def.playerStart));
     this.camera.reset();
     this.populate();
+  }
+
+  /** Leave the runs for this place, where there is none, or come back to them with null. */
+  visit(room: LevelDef | null): void {
+    if (room === this.room) return;
+    this.room = room;
+    if (room) this.load(this.plan(0));
+    this.reset();
   }
 
   /** On to another district, keeping everything the run has gathered. */
@@ -357,8 +380,11 @@ export class Game {
 
   /** Decide what the next level looks like. */
   private plan(district: number): LevelDef {
-    const { room, pack } = this.options;
-    if (room) return room;
+    const { pack } = this.options;
+    if (this.room) {
+      this.layout = null;
+      return this.room;
+    }
     if (district === 0) this.random = seeded(this.seed);
     this.layout = layOutDistrict(DISTRICTS[district], pack, this.random);
     return this.layout.level;
@@ -366,6 +392,8 @@ export class Game {
 
   /** Everything that moves goes; the run and its picks stay. */
   private clear(): void {
+    this.life?.dispose();
+    this.life = null;
     this.director.clear();
     this.projectiles.clear();
     this.blasts.clear();
@@ -385,7 +413,7 @@ export class Game {
   }
 
   private buildLevel(def: LevelDef): Level {
-    return new Level(this.scene, def, this.scenery, this.materials.surface);
+    return new Level(this.scene, def, this.scenery, this.materials.surface, () => (this.cityLooks ??= new CityLooks(this.scene, this.materials)));
   }
 
   private buildFlow(def: LevelDef): FlowField {
@@ -401,6 +429,7 @@ export class Game {
     for (const p of def.props) this.spawnProp(p.type, vec3(p.pos), p.yaw);
     for (const [x, z, yaw] of def.hoists ?? []) this.hang(x, z, yaw);
     this.director.dropHeight = Math.min(DROP_HEIGHT, def.ceiling - 1.6);
+    if (def.city && this.level.city) this.life = new CityLife(this, def.city, this.level.city, this.people());
     if (this.layout) {
       this.run ??= new Run(this, this.random, this.options.profile !== undefined, this.options.guided);
       this.run.arrive(this.layout, district);
@@ -408,6 +437,14 @@ export class Game {
     this.camera.update(1, player, this.tuning.get('cameraDistance'));
     // Let everyone find their feet before they are looked at.
     if (this.run?.phase === 'wake') this.settle();
+  }
+
+  private people(): Crowd {
+    if (!this.crowd) {
+      this.crowd = new Crowd(this.scene, this.views.cast, this.materials);
+      for (const mesh of this.crowd.casters) this.views.onCaster?.(mesh);
+    }
+    return this.crowd;
   }
 
   settle(): void {
@@ -439,6 +476,7 @@ export class Game {
     this.fields.update(dt);
     this.abilities.update(dt, input, this.suppressed);
     this.run?.update(dt);
+    this.life?.update(dt);
     this.coach?.update(dt);
     this.director.update(dt);
     for (const entity of [...this.entities.all]) {

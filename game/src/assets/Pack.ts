@@ -1,4 +1,5 @@
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { built } from '../city/models';
 
 export interface BoneDef {
   name: string;
@@ -80,7 +81,7 @@ export class Pack {
   }
 
   has(model: string): boolean {
-    return model in this.manifest.meshes;
+    return model in this.manifest.meshes || built(model) !== null;
   }
 
   /** Every model whose name starts with `prefix`, without it. */
@@ -124,6 +125,8 @@ export class Pack {
 
   /** Shared arrays: treat as read-only. */
   vertexData(model: string): VertexData {
+    const own = built(model);
+    if (own) return own;
     let out = this.geometry.get(model);
     if (!out) {
       const e = this.entry(model);

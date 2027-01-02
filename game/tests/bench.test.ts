@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { browserName } from '../src/bench/benchmark';
 import { GpuClock } from '../src/bench/GpuClock';
 import { findings, isSoftware, ledgerEntry, prices, speedTable, summarise, verdict, type Machine, type Reading, type Sample } from '../src/bench/report';
-import { HEAVIEST, repeatably, Take, VIEWS } from '../src/bench/views';
+import { BUSIEST, HEAVIEST, repeatably, Take, VIEWS } from '../src/bench/views';
 import { DETAIL, EFFECT_IDS, without } from '../src/render/quality';
 import { createGame, seedRandom } from './harness';
 
@@ -28,7 +28,7 @@ describe('benchmark views', () => {
         const take = new Take(world, view);
         for (let i = 0; i < 90; i++) take.step();
         expect(world.player.alive).toBe(true);
-        expect(world.run?.phase).toBe('play');
+        expect(world.run?.phase).toBe(view.downtown ? undefined : 'play');
         return [...world.entities.all].map((e) => e.position.asArray().join());
       });
     };
@@ -46,7 +46,7 @@ describe('benchmark views', () => {
   });
 
   it('puts the heaviest one to the test the game was designed for', () => {
-    expect(VIEWS.find((v) => v.id === HEAVIEST)?.crowd).toEqual([20, 150]);
+    for (const id of [HEAVIEST, BUSIEST]) expect(VIEWS.find((v) => v.id === id)?.crowd).toEqual([20, 150]);
   });
 });
 
@@ -56,7 +56,9 @@ describe('benchmark report', () => {
     expect(s.average).toBeCloseTo((99 * 9 + 30 + 1100) / 200);
     expect(s.slowest).toBeCloseTo((30 + 11) / 2);
     expect(s.gpu).toBe(5);
-    expect(s.apart).toBeCloseTo((11 - 9.21) / s.average);
+    // By their usual frames: one stall changes nothing.
+    expect(s.gap).toBe(2);
+    expect(s.apart).toBeCloseTo(0.2);
     // Half an answer from the card is none.
     expect(summarise(load([sample(flat(9), 4), sample(flat(9))])).gpu).toBeNull();
   });
@@ -82,6 +84,9 @@ describe('benchmark report', () => {
     const shaky = [load([sample(flat(10)), sample(flat(12))])];
     expect(findings(steady, machine)).toEqual(['High holds 60 fps in the load test.']);
     expect(findings(shaky, machine).join()).toContain('differ by up to 18%');
+    // At two thousandths of a second a frame, a tenth is not worth a word.
+    expect(findings([load([sample(flat(2)), sample(flat(2.3))])], machine)).toEqual(['High holds 60 fps in the load test.']);
+    expect(findings([...steady, load([sample(flat(20))], { view: BUSIEST })], machine)[1]).toBe('High does not reach 60 fps downtown.');
     expect(isSoftware('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)')).toBe(true);
     expect(isSoftware('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)')).toBe(false);
     // Without one there is no verdict either.
@@ -157,7 +162,7 @@ describe('effect switches', () => {
       const changed = Object.entries(less).filter(([k, v]) => v !== DETAIL.high[k as keyof typeof less]);
       expect(changed, effect).toHaveLength(1);
     }
-    expect(without(DETAIL.high, EFFECT_IDS)).toMatchObject({ shadows: 0, soften: false, relief: false, occlusion: null });
+    expect(without(DETAIL.high, EFFECT_IDS)).toMatchObject({ shadows: 0, soften: false, relief: false, occlusion: null, reflections: false });
     expect(DETAIL.high).toEqual(before);
   });
 });

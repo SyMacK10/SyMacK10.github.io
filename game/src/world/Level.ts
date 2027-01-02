@@ -16,6 +16,8 @@ import { COLLIDES, Layer } from '../physics/PhysicsWorld';
 import type { Pack } from '../assets/Pack';
 import { tableSpot } from '../render/finish';
 import type { Materials } from '../render/Materials';
+import type { CityLooks } from '../city/CityLooks';
+import { CityView } from '../city/CityView';
 import type { LevelDef, PlacedModel } from './LevelDef';
 
 const WALL = 1;
@@ -101,6 +103,8 @@ export class Level {
   /** Separate, because it must not cast a shadow over everything. */
   readonly roof: Mesh | null = null;
   readonly scenery: AbstractMesh[] = [];
+  /** The city's own ground and buildings, where there is a city. */
+  readonly city: CityView | null = null;
   private readonly bodies: { body: PhysicsBody; shape: PhysicsShapeBox; node: TransformNode }[] = [];
 
   constructor(
@@ -108,7 +112,9 @@ export class Level {
     readonly def: LevelDef,
     models: SceneryModels,
     material: PBRMaterial,
+    looks: () => CityLooks,
   ) {
+    if (def.city) this.city = new CityView(scene, def.city, looks());
     const { minX, maxX, minZ, maxZ } = def.bounds;
     const w = maxX - minX;
     const d = maxZ - minZ;
@@ -124,10 +130,10 @@ export class Level {
     };
 
     const ground = def.floor ?? (def.showWalls ? 'concrete' : 'paving');
-    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground);
+    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground, undefined, !def.city);
     if (def.deck) {
       visible.push(this.addVisual(new Vector3(cx, -34, cz), new Vector3(500, 1, d + 400), Quaternion.Identity(), 'sea'));
-    } else if (!def.showWalls) {
+    } else if (!def.showWalls && !def.city) {
       // Buildings do not all sit flush with the pavement: carry it on underneath them.
       const apron = new Vector3(cx, -0.55, cz);
       visible.push(this.addVisual(apron, new Vector3(w + 60, 1, d + 60), Quaternion.Identity(), ground));
@@ -178,7 +184,7 @@ export class Level {
       );
     }
 
-    this.mesh = this.merge('level', visible, material);
+    this.mesh = this.city?.ground ?? this.merge('level', visible, material);
     if (def.roof) {
       const slab = this.addVisual(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), Quaternion.Identity(), 'soffit');
       this.roof = this.merge('roof', [slab], material);
@@ -193,6 +199,7 @@ export class Level {
       shape.dispose();
       node.dispose();
     }
+    this.city?.dispose();
     this.mesh.dispose();
     this.roof?.dispose();
     for (const m of this.scenery) m.dispose();

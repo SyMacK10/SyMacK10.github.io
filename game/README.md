@@ -31,6 +31,10 @@ npm run build    # static files in dist/, works from any sub-path
 | Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
 | The bridge | The Warden | Break it, pull it loose, throw it over the side |
 
+## Downtown preview
+
+On the title page. One crossing in the look the whole game is heading for (see [VISION.md](VISION.md)): towers, an elevated railway, wet asphalt, traffic, signals and pedestrians, with agents to fight. It is not part of a run yet. New agents arrive a while after the last one falls.
+
 ## Controls
 
 | Action | Mouse and keyboard | Controller |
@@ -49,17 +53,18 @@ npm run build    # static files in dist/, works from any sub-path
 
 Menus work with the mouse, the arrow keys and the controller. While locked on to something that cannot be lifted, grab takes the nearest loose thing ahead.
 
-The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion). On automatic, quality steps down when frames take too long. Everything is saved in the browser.
+The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion) and mirrors the city in wet asphalt. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
 
 Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
 
-**Measure speed** plays four fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
+**Measure speed** plays five fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
 | `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, power tiers, lab, story, and four districts with their blocks |
+| `src/city/` | The downtown crossing: street plan, towers, signs, rail, traffic, signals, pedestrians, wet ground |
 | `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
 | `src/world/` | Turns block data into a level; gates; enemy pathing; trains; timed dangers |
 | `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
@@ -107,8 +112,9 @@ Characters and animations come from the [OpenGame Game Character Database](https
 | Suppressor | Neri Flint of Glasshouse |
 | Drone Controller | Sorel Flint of Glasshouse |
 | Suppressor Commander | Venn Flint of Quarry |
+| Pedestrians | Layla Salameh, Daniel Quay, Earl Yazzie, Boleslaw Kaminski, Dario Marsh, Valeria Mamani |
 
-They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but there is no character creator.
+They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000 (pedestrians to 2,200, and 600 from afar), and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but there is no character creator.
 
 `npm test` uses the KayKit people. `CAST=1 npm test` plays the same tests with the downloaded ones.
 

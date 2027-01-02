@@ -1,6 +1,7 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { EffectRenderer, EffectWrapper } from '@babylonjs/core/Materials/effectRenderer';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -170,7 +171,8 @@ export class Occlusion {
       for (let i = 0; i < active.length; i++) {
         const mesh = active.data[i];
         const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
-        if (!(mesh.material instanceof PBRMaterial)) continue;
+        // People in the street are posed by the graphics card in a way this drawing does not know of.
+        if (!(mesh.material instanceof PBRMaterial) || mesh.bakedVertexAnimationManager) continue;
         if (eye && Vector3.Distance(eye, centerWorld) - radiusWorld > FADE[1]) continue;
         solid.push(mesh);
       }
@@ -210,6 +212,7 @@ export class Occlusion {
       targets.push(distances);
     }
     this.map.texture = looks && this.smooth;
+    this.map.nothing ??= RawTexture.CreateRGBATexture(new Uint8Array(4).fill(255), 1, 1, this.scene, false, false, Constants.TEXTURE_NEAREST_SAMPLINGMODE);
     Occluded.refresh(this.scene);
   }
 

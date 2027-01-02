@@ -15,13 +15,15 @@ export interface Detail {
   relief: boolean;
   /** Corners and gaps get less light from around them. How closely to look for what is in the way, or null not to. */
   occlusion: Looks | null;
+  /** Wet streets show what stands and drives on them. Otherwise only the sky. */
+  reflections: boolean;
 }
 
 /** What each level draws. */
 export const DETAIL: Record<Level, Detail> = {
-  high: { sharpness: 1.5, shadows: 2048, soften: true, relief: true, occlusion: { lines: 2, steps: 3 } },
-  medium: { sharpness: 1, shadows: 1024, soften: false, relief: true, occlusion: null },
-  low: { sharpness: 0.7, shadows: 0, soften: false, relief: false, occlusion: null },
+  high: { sharpness: 1.5, shadows: 2048, soften: true, relief: true, occlusion: { lines: 2, steps: 3 }, reflections: true },
+  medium: { sharpness: 1, shadows: 1024, soften: false, relief: true, occlusion: null, reflections: false },
+  low: { sharpness: 0.7, shadows: 0, soften: false, relief: false, occlusion: null, reflections: false },
 };
 
 /** What can be switched off by itself, to see what it is worth and what it costs. */
@@ -30,7 +32,8 @@ export const EFFECTS = {
   softness: { name: 'Shadows that soften', off: { soften: false } },
   relief: { name: 'Relief in floors and walls', off: { relief: false } },
   occlusion: { name: 'Ambient occlusion', off: { occlusion: null } },
-} satisfies Record<string, { name: string; off: Partial<Detail> }>;
+  reflections: { name: 'Reflections in wet streets', off: { reflections: false }, downtown: true },
+} satisfies Record<string, { name: string; off: Partial<Detail>; downtown?: boolean }>;
 export type Effect = keyof typeof EFFECTS;
 export const EFFECT_IDS = Object.keys(EFFECTS) as Effect[];
 

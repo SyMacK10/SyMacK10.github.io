@@ -48,6 +48,8 @@ export interface PropDef {
   blast?: BlastDef;
   /** Only a thrown body or an explosion can break it. */
   armoured?: boolean;
+  /** Made for the city, and left out of the mix of props for the stress test, which has to stay as it was. */
+  city?: boolean;
   parts: PartDef[];
 }
 
@@ -152,11 +154,12 @@ export interface TrainDef {
   every: number;
 }
 
-export type Theme = 'street' | 'subway' | 'yard' | 'bridge';
+export type DistrictTheme = 'street' | 'subway' | 'yard' | 'bridge';
+export type Theme = DistrictTheme | 'downtown';
 
 export interface DistrictDef {
   name: string;
-  theme: Theme;
+  theme: DistrictTheme;
   arrival: string;
   halfWidth: number;
   /** Enemies kept on the player at no heat and at full heat. */

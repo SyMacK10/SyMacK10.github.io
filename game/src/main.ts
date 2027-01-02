@@ -7,6 +7,7 @@ import atlasUrl from './assets/atlas.png?url';
 import { benchmark, type Options } from './bench/benchmark';
 import { repeatably } from './bench/views';
 import { startAudio } from './audio/start';
+import { layOutCrossing } from './city/plan';
 import { Cast } from './assets/Cast';
 import { Pack, type PackManifest } from './assets/Pack';
 import manifest from './assets/pack.json';
@@ -41,8 +42,11 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-/** Written by `npm run characters`. A fresh copy of the code has none, and makes do with the people in `assets`. */
-const castFiles = import.meta.glob<string>('./cast/*.{webp,png}', { query: '?url', import: 'default', eager: true });
+/**
+ * Written by `npm run characters`. A fresh copy of the code has none, and makes do with the people in `assets`.
+ * Some hosts let a page fetch files, but not pictures written into the code: even the smallest stays a file.
+ */
+const castFiles = import.meta.glob<string>('./cast/*.{webp,png}', { query: '?url&no-inline', import: 'default', eager: true });
 /** Models travel inside a script: some hosts serve files of an unknown type only as downloads. */
 const castBin = import.meta.glob<string>('./cast/cast.bin', { query: '?url&inline', import: 'default' })['./cast/cast.bin'];
 const castManifest = import.meta.glob<PackManifest>('./cast/cast.json', { import: 'default' })['./cast/cast.json'];
@@ -137,6 +141,9 @@ async function main(): Promise<void> {
       openCreator(play);
       return;
     }
+    enter();
+  };
+  const enter = () => {
     menu.close();
     stage.leave();
     game.setPaused(false);
@@ -149,11 +156,25 @@ async function main(): Promise<void> {
   const actions: Actions = {
     play,
     character: creator && (() => openCreator(() => menu.back())),
+    downtown: () => {
+      menu.open('wait', (page) => page.title('Downtown', 'One moment.'));
+      // Let the page show first.
+      setTimeout(() => {
+        game.visit(layOutCrossing());
+        enter();
+      }, 60);
+    },
+    leave: () => {
+      game.visit(null);
+      menu.close();
+      title();
+    },
     settings: () => menu.open('settings', (page) => settingsPage(page, settings, tuning, actions)),
     credits: () => menu.open('credits', (page) => creditsPage(page, actions)),
     back: () => menu.back(),
     erase: () => {
       game.profile.erase();
+      game.visit(null);
       game.reset();
       menu.close();
       title();

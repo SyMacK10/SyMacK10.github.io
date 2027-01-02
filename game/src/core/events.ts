@@ -34,7 +34,7 @@ export interface GameEvents {
   /** Singularity began or ended. */
   singularity: { on: boolean; point: Vector3 };
   /** A train is about to come through. */
-  train: { x: number };
+  train: { x: number; at?: Vector3 };
   /** An enemy fired. */
   shot: { point: Vector3; heavy: boolean };
   /** A mark on the ground: something will land there. `memory` if it has happened to the player before. */

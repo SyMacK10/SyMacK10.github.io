@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { clamp01, lerp, wrapAngle } from '../core/math';
-import { PROPS, SCORES } from '../data';
+import { PROPS, SCORES, type Theme } from '../data';
 import type { Entity } from '../entities/Entity';
 import type { Game } from '../Game';
 import type { Mixer } from './Mixer';
@@ -83,8 +83,8 @@ export class Soundtrack {
       own(on ? 'open' : 'boom', 1, on ? 0.7 : 1);
       if (!on) own('shove', 1, 0.7);
     });
-    events.on('train', ({ x }) => {
-      const point = new Vector3(x, 1, player.position.z + 6);
+    events.on('train', ({ x, at: where }) => {
+      const point = where ?? new Vector3(x, 1, player.position.z + 6);
       at('horn', point);
       at('train', point);
     });
@@ -201,7 +201,13 @@ class Hum {
 }
 
 const FADE = 1.2;
-const AIR = { street: 0.1, subway: 0.05, yard: 0.12, bridge: 0.2 } as const;
+const AIR: Record<Theme, [recording: string, level: number]> = {
+  street: ['street', 0.1],
+  subway: ['subway', 0.05],
+  yard: ['yard', 0.12],
+  bridge: ['bridge', 0.2],
+  downtown: ['street', 0.16],
+};
 
 /** The sound of the place itself. Each round fades into the next, so that no seam is heard. */
 class Air {
@@ -215,10 +221,11 @@ class Air {
     this.gain.connect(mixer.effects);
   }
 
-  update(place: keyof typeof AIR, level: number): void {
+  update(theme: Theme, level: number): void {
+    const [place, loud] = AIR[theme];
     const { context } = this.mixer;
     const now = context.currentTime;
-    this.gain.gain.setTargetAtTime(AIR[place] * level, now, 0.3);
+    this.gain.gain.setTargetAtTime(loud * level, now, 0.3);
     if (place === this.place && now < this.again) return;
     const buffer = this.mixer.buffer(place);
     if (!buffer) return;

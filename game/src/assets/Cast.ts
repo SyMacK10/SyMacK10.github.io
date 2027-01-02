@@ -57,6 +57,8 @@ export class Cast {
   ) {
     this.rig = new Rig(pack);
     for (const [model, look] of Object.entries(looks)) this.looks.set(model, look);
+    // People in the street dress as they come.
+    if (this.looks.size > 0) for (const skin of Object.keys(pack.zones)) if (/^(far-)?walker-/.test(skin)) this.looks.set(skin, { mesh: skin, skin });
   }
 
   get models(): string[] {
