@@ -74,10 +74,34 @@ describe.skipIf(!castPack)('the fetched people', () => {
     for (const model of ['hero', ...rigged.map((e) => e.model)]) expect(LOOKS[model], model).toBeDefined();
     for (const [model, look] of Object.entries(LOOKS)) {
       for (const other of look.others ?? []) expect(LOOKS[other], other).toBeDefined();
-      expect(people.vertexData(look.mesh).matricesWeights, model).toBeTruthy();
-      for (const zone of Object.keys(look.colors ?? {})) expect(people.zones[look.skin], model).toHaveProperty(zone);
+      const parts = look.head ? [`head-${look.head}`, `outfit-${look.outfit}`] : [look.mesh ?? ''];
+      for (const part of parts) expect(people.vertexData(part).matricesWeights, part).toBeTruthy();
+      const skins = look.head ? parts : [look.skin ?? ''];
+      for (const zone of Object.keys(look.colors ?? {})) {
+        expect(skins.some((skin) => zone in people.zones[skin]), `${model} ${zone}`).toBe(true);
+      }
     }
     // Nothing plays the old pack's cheer.
     for (const clip of Object.keys(packManifest.clips).filter((c) => c !== 'cheer')) expect(people.hasClip(clip), clip).toBe(true);
+  });
+});
+
+describe.skipIf(!castPack)('people in the street', () => {
+  it.each(['layla', 'daniel', 'earl', 'boleslaw', 'dario', 'valeria'])('%s keeps their head when far away', (name) => {
+    const cast = new Cast(castPack!, LOOKS);
+    const head = (model: string) => {
+      const { positions, indices } = cast.geometry(model);
+      const at = (i: number) => positions![indices![i] * 3 + 1];
+      let [count, top] = [0, 0];
+      for (let i = 0; i < indices!.length; i += 3) {
+        if ((at(i) + at(i + 1) + at(i + 2)) / 3 < 1.55) continue;
+        count++;
+        top = Math.max(top, at(i), at(i + 1), at(i + 2));
+      }
+      return { count, top };
+    };
+    const far = head(`far-walker-${name}`);
+    expect(far.count).toBeGreaterThan(40);
+    expect(far.top).toBeCloseTo(head(`walker-${name}`).top, 1);
   });
 });

@@ -11,6 +11,7 @@ export function shapeStick(x: number, y: number, deadzone: number, curve: number
 
 type PadLike = Pick<Gamepad, 'index' | 'axes' | 'connected'> & {
   buttons: readonly Pick<GamepadButton, 'value' | 'pressed'>[];
+  vibrationActuator?: Pick<GamepadHapticActuator, 'playEffect'> | null;
 };
 
 export class GamepadDevice implements InputDevice {
@@ -59,6 +60,13 @@ export class GamepadDevice implements InputDevice {
       look: { x: look.x * GAMEPAD.yawRate * rate, y: look.y * GAMEPAD.pitchRate * rate },
       active: active !== undefined,
     };
+  }
+
+  /** Ignored by controllers and browsers that cannot. */
+  rumble(slow: number, fast: number, seconds: number): void {
+    const pad = this.readPads().find((p) => p?.index === this.index);
+    const effect = { duration: seconds * 1000, strongMagnitude: Math.min(1, slow), weakMagnitude: Math.min(1, fast) };
+    void pad?.vibrationActuator?.playEffect('dual-rumble', effect)?.catch(() => {});
   }
 
   clear(): void {

@@ -1,7 +1,7 @@
 import type { Game } from '../Game';
-import { DISTRICTS, STORY, type ModifierDef } from '../data';
+import { DISTRICTS, LAB, type ModifierDef } from '../data';
 import { MENU_PROMPTS } from '../input/bindings';
-import type { Outcome, Run } from '../run/Run';
+import type { Day, Outcome } from '../run/Day';
 import { el, setText } from './dom';
 
 const TITLES: Record<Outcome, string> = { captured: 'Captured', escaped: 'You made it out' };
@@ -66,7 +66,7 @@ export class RunScreens {
     this.lab.append(node('h2', 'What you keep'));
     this.fragments = el('div', 'fragments', this.lab);
     const list = el('div', 'lab-list', this.lab);
-    this.rows = (game.run?.lab.items ?? []).map((item) => {
+    this.rows = LAB.map((item) => {
       const row = node('div');
       row.append(node('b', item.name), node('span', item.text), node('i'), node('em'));
       list.append(row);
@@ -81,29 +81,33 @@ export class RunScreens {
   }
 
   update(): void {
-    const { run, input } = this.game;
+    const { day: run, input } = this.game;
     for (const [screen, phase] of [
-      [this.wake, 'wake'], [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
+      [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
     ] as const) {
       screen.hidden = run?.phase !== phase;
     }
+    const scene = run?.prologue ?? run?.wake ?? null;
+    this.wake.hidden = !scene;
+    this.wake.dataset.letterbox = String(run?.phase === 'wake');
+    if (scene) {
+      setText(this.caption, scene.caption.text);
+      this.caption.style.opacity = String(scene.caption.alpha);
+      this.lids.style.opacity = String(scene.dark);
+    }
     if (!run) return;
     const hints = MENU_PROMPTS[input.device];
+    setText(this.skip, run.phase === 'wake' ? hints.skip : '');
     switch (run.phase) {
-      case 'wake':
-        if (!run.wake) return;
-        setText(this.caption, run.wake.caption.text);
-        this.caption.style.opacity = String(run.wake.caption.alpha);
-        this.lids.style.opacity = String(run.wake.dark);
-        setText(this.skip, hints.skip);
-        break;
       case 'pick':
         this.fill(run.menu.options, () => this.cards.replaceChildren(...run.menu.options.map(card)));
         [...this.cards.children].forEach((c, i) => c.toggleAttribute('data-on', i === run.menu.highlight));
         setText(this.pickHint, run.menu.rerolls > 0 ? `${hints.pick}. ${hints.reroll} (${run.menu.rerolls} left)` : hints.pick);
         break;
       case 'tier': {
-        const { reward } = run;
+        const { run: across } = this.game;
+        if (!across) break;
+        const { reward } = across;
         this.fill(reward.power, () => {
           this.tierBody.replaceChildren(
             node('small', `New power, tier ${this.game.tier} of 4`),
@@ -112,7 +116,7 @@ export class RunScreens {
             ...reward.log.map((line) => node('blockquote', line)),
           );
         });
-        const next = DISTRICTS[run.district + 1]?.name ?? '';
+        const next = DISTRICTS[across.district + 1]?.name ?? '';
         setText(this.tierHint, `Next: ${next.replace(/^The /, 'the ')}. ${hints.next}`);
         break;
       }
@@ -132,25 +136,25 @@ export class RunScreens {
     build();
   }
 
-  private showResult(run: Run): void {
+  private showResult(run: Day): void {
     const { outcome } = run;
     if (!outcome) return;
     this.over.dataset.outcome = outcome;
     this.overTitle.textContent = TITLES[outcome];
-    this.overStory.replaceChildren(...(outcome === 'escaped' ? STORY.ending : []).map((line) => node('p', line)));
+    this.overStory.replaceChildren(...(outcome === 'escaped' ? run.ending : []).map((line) => node('p', line)));
     const { time, kills, heat, fragments } = run.stats;
     const facts = [
       ['Time', `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}`],
       ['Takedowns', String(kills)],
       ['Heat', String(Math.floor(heat))],
-      ['Reached', `${run.layout.def.name}, ${run.segment.block.name}`],
+      ['Reached', run.place],
       ['Fragments', `+${fragments}`],
       ['Picks', this.game.modifiers.list.map((m) => m.name).join(', ') || 'None'],
     ];
     this.overFacts.replaceChildren(...facts.flatMap(([k, v]) => [node('dt', k), node('dd', v)]));
   }
 
-  private showLab(run: Run): void {
+  private showLab(run: Day): void {
     const { profile } = this.game;
     setText(this.fragments, `${profile.fragments} fragments`);
     this.rows.forEach((row, i) => {

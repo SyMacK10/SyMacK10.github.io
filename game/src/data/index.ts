@@ -1,4 +1,6 @@
 import type { Look } from '../assets/Cast';
+import type { SoundDef } from '../audio/Mixer';
+import type { Score } from '../audio/Music';
 import type { RampDef } from '../world/LevelDef';
 import district1 from './district1.json';
 import district2 from './district2.json';
@@ -7,7 +9,11 @@ import district4 from './district4.json';
 import enemies from './enemies.json';
 import heat from './heat.json';
 import lab from './lab.json';
+import creator from './creator.json';
+import hints from './hints.json';
 import looks from './looks.json';
+import music from './music.json';
+import sounds from './sounds.json';
 import modifiers from './modifiers.json';
 import player from './player.json';
 import powers from './powers.json';
@@ -31,6 +37,8 @@ export interface PropDef {
   model: string;
   scale?: number;
   tint?: number[];
+  /** What it sounds like when it hits something; metal plate if left out. */
+  sound?: string;
   /** Anything with a weight is a dynamic, grabbable body. Without one the prop is fixed. */
   weight?: number;
   health: number;
@@ -40,6 +48,8 @@ export interface PropDef {
   blast?: BlastDef;
   /** Only a thrown body or an explosion can break it. */
   armoured?: boolean;
+  /** Made for the city, and left out of the mix of props for the stress test, which has to stay as it was. */
+  city?: boolean;
   parts: PartDef[];
 }
 
@@ -144,11 +154,12 @@ export interface TrainDef {
   every: number;
 }
 
-export type Theme = 'street' | 'subway' | 'yard' | 'bridge';
+export type DistrictTheme = 'street' | 'subway' | 'yard' | 'bridge';
+export type Theme = DistrictTheme | 'downtown';
 
 export interface DistrictDef {
   name: string;
-  theme: Theme;
+  theme: DistrictTheme;
   arrival: string;
   halfWidth: number;
   /** Enemies kept on the player at no heat and at full heat. */
@@ -226,4 +237,9 @@ export function lookup<T>(table: Record<string, T>, type: string, what: string):
   return def;
 }
 
+export const SOUNDS: Record<string, SoundDef> = sounds;
+export const SCORES: Record<Theme, Score> = music;
+export const CREATOR = creator;
+export const HINTS = hints;
+export type HintId = keyof typeof hints;
 export const LOOKS: Record<string, Look> = looks;

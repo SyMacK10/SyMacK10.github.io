@@ -1,5 +1,5 @@
 import '@babylonjs/core/Meshes/instancedMesh';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -14,7 +14,10 @@ import type { Scene } from '@babylonjs/core/scene';
 import { vec3, type OrientedBox } from '../core/math';
 import { COLLIDES, Layer } from '../physics/PhysicsWorld';
 import type { Pack } from '../assets/Pack';
+import { tableSpot } from '../render/finish';
 import type { Materials } from '../render/Materials';
+import type { CityLooks } from '../city/CityLooks';
+import { CityView } from '../city/CityView';
 import type { LevelDef, PlacedModel } from './LevelDef';
 
 const WALL = 1;
@@ -47,16 +50,24 @@ const COLORS: Record<string, string> = {
   soffit: '#5d646d',
 };
 
-function color(name = 'concrete'): Color3 {
+/** As light, which is what colours on vertices are taken for. */
+function color(name: string): Color3 {
   const hex = COLORS[name];
   if (!hex) throw new Error(`Unknown surface "${name}"`);
-  return Color3.FromHexString(hex);
+  return Color3.FromHexString(hex).toLinearSpace();
+}
+
+/** One colour all over, and the finish of a surface. */
+export function dye(mesh: Mesh, { r, g, b }: Color3, surface: string): void {
+  const n = mesh.getTotalVertices();
+  const spot = tableSpot(surface);
+  mesh.setVerticesData(VertexBuffer.ColorKind, Float32Array.from({ length: n * 4 }, (_, i) => [r, g, b, 1][i % 4]));
+  mesh.setVerticesData(VertexBuffer.UV2Kind, Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 0.5 : spot)));
 }
 
 /** Sources for scenery, shared by every level that is loaded. */
 export class SceneryModels {
   private readonly sources = new Map<string, Mesh>();
-  private material: StandardMaterial | undefined;
 
   constructor(
     private readonly scene: Scene,
@@ -69,7 +80,7 @@ export class SceneryModels {
     if (!source) {
       source = new Mesh(`scenery-${model}`, this.scene);
       this.pack.vertexData(model).applyToMesh(source);
-      source.material = this.material ??= this.materials.palette('scenery');
+      source.material = this.materials.palette(`scenery-${model}`, model);
       source.isVisible = false;
       source.isPickable = false;
       source.receiveShadows = true;
@@ -92,14 +103,18 @@ export class Level {
   /** Separate, because it must not cast a shadow over everything. */
   readonly roof: Mesh | null = null;
   readonly scenery: AbstractMesh[] = [];
+  /** The city's own ground and buildings, where there is a city. */
+  readonly city: CityView | null = null;
   private readonly bodies: { body: PhysicsBody; shape: PhysicsShapeBox; node: TransformNode }[] = [];
 
   constructor(
     private readonly scene: Scene,
     readonly def: LevelDef,
     models: SceneryModels,
-    material: StandardMaterial,
+    material: PBRMaterial,
+    looks: () => CityLooks,
   ) {
+    if (def.city) this.city = new CityView(scene, def.city, looks());
     const { minX, maxX, minZ, maxZ } = def.bounds;
     const w = maxX - minX;
     const d = maxZ - minZ;
@@ -115,10 +130,10 @@ export class Level {
     };
 
     const ground = def.floor ?? (def.showWalls ? 'concrete' : 'paving');
-    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground);
+    add(new Vector3(cx, -0.5, cz), new Vector3(def.deck ? def.deck * 2 : w, 1, d), ground, undefined, !def.city);
     if (def.deck) {
       visible.push(this.addVisual(new Vector3(cx, -34, cz), new Vector3(500, 1, d + 400), Quaternion.Identity(), 'sea'));
-    } else if (!def.showWalls) {
+    } else if (!def.showWalls && !def.city) {
       // Buildings do not all sit flush with the pavement: carry it on underneath them.
       const apron = new Vector3(cx, -0.55, cz);
       visible.push(this.addVisual(apron, new Vector3(w + 60, 1, d + 60), Quaternion.Identity(), ground));
@@ -135,7 +150,7 @@ export class Level {
     add(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), undefined, undefined, false);
 
     for (const box of def.boxes) {
-      const turn = Quaternion.RotationYawPitchRoll(box.yaw ?? 0, 0, 0);
+      const turn = Quaternion.RotationYawPitchRoll(box.yaw ?? 0, box.pitch ?? 0, 0);
       add(vec3(box.pos), vec3(box.size), box.color, turn, box.color !== '');
     }
 
@@ -169,7 +184,7 @@ export class Level {
       );
     }
 
-    this.mesh = this.merge('level', visible, material);
+    this.mesh = this.city?.ground ?? this.merge('level', visible, material);
     if (def.roof) {
       const slab = this.addVisual(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), Quaternion.Identity(), 'soffit');
       this.roof = this.merge('roof', [slab], material);
@@ -184,12 +199,13 @@ export class Level {
       shape.dispose();
       node.dispose();
     }
+    this.city?.dispose();
     this.mesh.dispose();
     this.roof?.dispose();
     for (const m of this.scenery) m.dispose();
   }
 
-  private merge(name: string, parts: Mesh[], material: StandardMaterial): Mesh {
+  private merge(name: string, parts: Mesh[], material: PBRMaterial): Mesh {
     const mesh = Mesh.MergeMeshes(parts, true, true);
     if (!mesh) throw new Error('Level has no geometry');
     mesh.name = name;
@@ -215,14 +231,11 @@ export class Level {
     this.bodies.push({ body, shape, node });
   }
 
-  private addVisual(center: Vector3, size: Vector3, rotation: Quaternion, surface?: string): Mesh {
+  private addVisual(center: Vector3, size: Vector3, rotation: Quaternion, surface = 'concrete'): Mesh {
     const mesh = CreateBox('box', { width: size.x, height: size.y, depth: size.z }, this.scene);
     mesh.position.copyFrom(center);
     mesh.rotationQuaternion = rotation.clone();
-    const c = color(surface);
-    const colors = new Float32Array(mesh.getTotalVertices() * 4);
-    for (let i = 0; i < colors.length; i += 4) colors.set([c.r, c.g, c.b, 1], i);
-    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+    dye(mesh, color(surface), surface);
     return mesh;
   }
 

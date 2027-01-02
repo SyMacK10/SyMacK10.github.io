@@ -1,0 +1,8 @@
+{
+  "heads": { "messy": "Messy", "buzz": "Buzz cut", "bun": "Bun", "bob": "Bob", "layered": "Layered", "short": "Short", "swept": "Swept back", "braids": "Braids" },
+  "outfits": { "rig": "Climbing rig", "vest": "Field vest", "rescue": "Rescue gear", "medic": "Medic" },
+  "builds": [[0.9, "Slim"], [1, "Medium"], [1.14, "Broad"]],
+  "skin": [["#f3cfb3", "Porcelain"], ["#e8b48c", "Fair"], ["#cd935f", "Tan"], ["#a86b41", "Bronze"], ["#7d4b2e", "Brown"], ["#523022", "Deep brown"]],
+  "hair": [["#1f1c22", "Black"], ["#4a2f22", "Dark brown"], ["#8a5a34", "Chestnut"], ["#d8ae62", "Blond"], ["#b9482a", "Red"], ["#c9ccd4", "Silver"], ["#4d74c9", "Blue"], ["#c25a9a", "Pink"]],
+  "cloth": [["#e8e6df", "White"], ["#2f333d", "Charcoal"], ["#b5382f", "Red"], ["#d8803a", "Orange"], ["#d9b23e", "Yellow"], ["#4c7d55", "Green"], ["#3b6ea5", "Blue"], ["#6f55a8", "Violet"]]
+}

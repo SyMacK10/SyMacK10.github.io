@@ -30,6 +30,8 @@ export class InputManager {
   device: DeviceId = 'keyboardMouse';
   readonly move: Axis2 = { x: 0, y: 0 };
   readonly look: Axis2 = { x: 0, y: 0 };
+  /** Pushing forward looks down. */
+  invertY = false;
 
   private held = new Set<ButtonAction>();
   private readonly pressedEdges = new Set<ButtonAction>();
@@ -49,6 +51,7 @@ export class InputManager {
       this.look.x += sample.look.x;
       this.look.y += sample.look.y;
     }
+    if (this.invertY) this.look.y *= -1;
     const current = samples.find((s) => s.id === this.device);
     this.move.x = current?.sample.move.x ?? 0;
     this.move.y = current?.sample.move.y ?? 0;

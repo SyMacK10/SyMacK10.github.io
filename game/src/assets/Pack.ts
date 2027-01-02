@@ -1,4 +1,5 @@
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { built } from '../city/models';
 
 export interface BoneDef {
   name: string;
@@ -27,6 +28,8 @@ export interface PackManifest {
   swatches: Record<string, number[]>;
   /** For each skin, the average colour of each zone that can be repainted, in the order they are numbered. */
   zones?: Record<string, Record<string, number[]>>;
+  /** Width and height of each skin's picture. */
+  pictures?: Record<string, number>;
   body?: BodyPlan;
 }
 
@@ -62,6 +65,7 @@ export class Pack {
   readonly fps: number;
   readonly body: BodyPlan;
   readonly zones: Record<string, Record<string, number[]>>;
+  readonly pictures: Record<string, number>;
   private readonly clips = new Map<string, Clip>();
   private readonly geometry = new Map<string, VertexData>();
 
@@ -73,6 +77,16 @@ export class Pack {
     this.fps = manifest.fps;
     this.body = manifest.body ?? STOUT;
     this.zones = manifest.zones ?? {};
+    this.pictures = manifest.pictures ?? {};
+  }
+
+  has(model: string): boolean {
+    return model in this.manifest.meshes || built(model) !== null;
+  }
+
+  /** Every model whose name starts with `prefix`, without it. */
+  named(prefix: string): string[] {
+    return Object.keys(this.manifest.meshes).filter((n) => n.startsWith(prefix)).map((n) => n.slice(prefix.length));
   }
 
   size(model: string): number[] {
@@ -111,6 +125,8 @@ export class Pack {
 
   /** Shared arrays: treat as read-only. */
   vertexData(model: string): VertexData {
+    const own = built(model);
+    if (own) return own;
     let out = this.geometry.get(model);
     if (!out) {
       const e = this.entry(model);

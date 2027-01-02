@@ -1,9 +1,14 @@
+import type { CityPlan } from '../city/plan';
+import type { Theme } from '../data';
+
 export interface BoxDef {
   pos: number[];
   size: number[];
   /** Surface name. An empty one means the box only collides: a model supplies its looks. */
   color?: string;
   yaw?: number;
+  /** Tilt about its own x axis. */
+  pitch?: number;
 }
 
 /** Rises from `fromZ` to `toZ`, in either direction. */
@@ -41,6 +46,12 @@ export interface PostDef {
 
 /** Everything a room or street is made of, in world coordinates. */
 export interface LevelDef {
+  /** Light and weather, where no district decides them. */
+  theme?: Theme;
+  /** How far up the power tree the player starts here. */
+  tier?: number;
+  /** Buildings and streets drawn by the city itself. Then nothing else is drawn of ground and walls. */
+  city?: CityPlan;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   wallHeight: number;
   /** Whether the outer walls are drawn. In the street, buildings stand there instead. */

@@ -11,15 +11,22 @@ export class KeyboardMouseDevice implements InputDevice {
   private lookY = 0;
   private touched = false;
 
-  constructor(surface: HTMLElement) {
+  constructor(
+    surface: HTMLElement,
+    private readonly sensitivity: () => number = () => 1,
+  ) {
     window.addEventListener('keydown', (e) => {
-      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey) return;
-      if (e.code === 'Space') e.preventDefault();
+      if ((e.target instanceof HTMLInputElement && e.code !== 'Escape') || e.metaKey || e.ctrlKey) return;
+      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) e.preventDefault();
       if (!e.repeat) this.press(e.code);
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     // Only presses on the game surface count; clicks on panels and overlays do not.
-    surface.addEventListener('mousedown', (e) => this.press(`Mouse${e.button}`));
+    surface.addEventListener('mousedown', (e) => {
+      // The middle button would start scrolling the page.
+      if (e.button === 1) e.preventDefault();
+      this.press(`Mouse${e.button}`);
+    });
     window.addEventListener('mouseup', (e) => this.down.delete(`Mouse${e.button}`));
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     surface.addEventListener('mousemove', (e) => {
@@ -42,10 +49,11 @@ export class KeyboardMouseDevice implements InputDevice {
       x *= Math.SQRT1_2;
       y *= Math.SQRT1_2;
     }
+    const rate = KEYBOARD_MOUSE.sensitivity * this.sensitivity();
     const sample: DeviceSample = {
       held,
       move: { x, y },
-      look: { x: this.lookX * KEYBOARD_MOUSE.sensitivity, y: -this.lookY * KEYBOARD_MOUSE.sensitivity },
+      look: { x: this.lookX * rate, y: -this.lookY * rate },
       active: this.touched,
     };
     this.tapped.clear();

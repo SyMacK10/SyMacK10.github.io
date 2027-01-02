@@ -3,19 +3,21 @@
  * Downloads the game's characters and cuts them down to size:
  *
  *     npm run characters
+ *     npm run characters -- head-bun trooper      only these; the rest stay as they are
  *
  * They come from the OpenGame Game Character Database, https://opengame.io/gcd. They are free to use in a game,
  * but must not be redistributed, so neither the downloads nor what this writes to src/cast belong in a public
  * repository. Both are in .gitignore. Without them the game falls back to the people in src/assets.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { CAST, CLIPS } from './cast.mjs';
+import { CAST, CLIPS, HEADS, hsv, isGlow, OUTFITS } from './cast.mjs';
 import { Glb } from './gltf.mjs';
 import { bleed, paint, readModel, settle, simplify, STRIP, unwrap } from './mesh.mjs';
+import { divide, keep, neckTube, vertexColors } from './parts.mjs';
 import { bone, BONES, readClip, readRig, restOf, solve } from './skeleton.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -23,6 +25,8 @@ const CACHE = join(ROOT, '.cache', 'characters');
 const OUT = join(ROOT, 'src', 'cast');
 const API = 'https://characters.opengame.io/v1';
 const FPS = 30;
+/** Every character in the database is this tall, near enough. */
+const HERO_HEIGHT = 1.79;
 
 async function download(file, find) {
   const path = join(CACHE, file);
@@ -54,6 +58,22 @@ class Blob {
     this.length += bytes.length + pad.length;
     return at;
   }
+}
+
+/** What the last run left, for the parts that are not asked for this time. */
+const only = new Set(process.argv.slice(2));
+const last = only.size && existsSync(join(OUT, 'cast.json'))
+  ? { manifest: JSON.parse(readFileSync(join(OUT, 'cast.json'))), bin: readFileSync(join(OUT, 'cast.bin')) }
+  : null;
+
+function reuse(blob, name) {
+  const e = last.manifest.meshes[name];
+  const { vertices: n } = e;
+  const copy = (at, length) => blob.add(Uint8Array.from(last.bin.subarray(at, at + length)));
+  return {
+    ...e, position: copy(e.position, n * 12), normal: copy(e.normal, n * 3), uv: copy(e.uv, n * 4),
+    index: copy(e.index, e.indices * 2), joints: copy(e.joints, n * 4), weights: copy(e.weights, n * 4),
+  };
 }
 
 const round = (v, places = 5) => Number(v.toFixed(places));
@@ -166,10 +186,9 @@ function clips(moves, rest, root, blob) {
 }
 
 /** Physics proportions: where limbs start and end, along each bone. */
-function proportions(rest, meshes) {
+function proportions(rest, top) {
   const reach = (b) => rest[bone(b)].position.length();
   const solved = solve(rest, { rotation: rest.map((r) => r.rotation), hips: rest[0].position });
-  const top = meshes.hero.size[1];
   const y = (b) => solved[bone(b)].position.y;
   return {
     torso: [round(y('hips') - 0.02), round(y('shoulder.l') + 0.02), 0.17],
@@ -183,64 +202,149 @@ function proportions(rest, meshes) {
   };
 }
 
+/** Average colour of each zone, which is what a new colour replaces. */
+function averages(names, color, zones) {
+  const sums = names.map(() => [0, 0, 0, 0]);
+  for (let i = 0; i < zones.length; i++) {
+    const s = sums[zones[i]];
+    for (let c = 0; c < 3; c++) s[c] += color[i * 3 + c];
+    s[3]++;
+  }
+  return Object.fromEntries(names.map((z, i) => [z, sums[i].slice(0, 3).map((v) => Math.round(v / Math.max(1, sums[i][3])))]));
+}
+
+/** Fewer triangles, a new texture layout and the picture and zones to go with it. */
+async function shrink(name, def, glb, model, neck) {
+  const { texture: size, zones: names } = def;
+  const fewer = await simplify(model, def.triangles, neck, def.head);
+  const low = await unwrap(model, fewer, size);
+  const { color, zones } = await paint(glb, model, low, size, (r, g, b, at) => names.indexOf(def.zoneOf(r, g, b, at)));
+  bleed(color, zones, size, size / 128);
+  settle(zones, size);
+  if (def.gain) color.forEach((v, i) => (color[i] = Math.min(255, v * def.gain)));
+  let look = averages(names, color, zones);
+  if (def.heal) {
+    heal(color, zones, names, look);
+    look = averages(names, color, zones);
+  }
+  // Flat colours along the bottom, each with the zone it is repainted with.
+  const flats = def.flats ? def.flats(look) : SWATCHES.map((hex) => [[...Buffer.from(hex.slice(1), 'hex')], 0]);
+  const strip = Math.round(size * (1 - STRIP));
+  flats.forEach(([rgb, zone], i) => {
+    const wide = size / flats.length;
+    for (let y = strip + 2; y < size; y++) for (let x = Math.round(i * wide); x < (i + 1) * wide; x++) {
+      color.set(rgb, (y * size + x) * 3);
+      zones[y * size + x] = zone;
+    }
+  });
+  const shape = { width: size, height: size };
+  await sharp(color, { raw: { ...shape, channels: 3 } }).webp({ quality: 88 }).toFile(join(OUT, `${name}.webp`));
+  await sharp(zones, { raw: { ...shape, channels: 1 } }).png({ compressionLevel: 9 }).toFile(join(OUT, `${name}-zones.png`));
+
+  const mesh = { position: [], normal: [], uv: [...low.uv], index: [...low.index], joints: [], weights: [] };
+  for (const i of low.from) {
+    mesh.position.push(...model.position.subarray(i * 3, i * 3 + 3));
+    mesh.normal.push(...model.normal.subarray(i * 3, i * 3 + 3));
+    mesh.joints.push(...model.joints.subarray(i * 4, i * 4 + 4));
+    mesh.weights.push(...model.weights.subarray(i * 4, i * 4 + 4));
+  }
+  console.log(`${name}: ${low.index.length / 3} triangles, ${low.from.length} vertices`);
+  return { mesh, look };
+}
+
+/** Cool glowing cracks down to the colour around them. */
+function heal(color, zones, names, look) {
+  for (let i = 0; i < zones.length; i++) {
+    const zone = names[zones[i]];
+    if (zone !== 'skin' && zone !== 'hair') continue;
+    const [h, s, v] = hsv(color[i * 3], color[i * 3 + 1], color[i * 3 + 2]);
+    const [, , usual] = hsv(...look[zone]);
+    if (!isGlow(h, s)) continue;
+    const by = Math.min(1, Math.max(0, (v / usual - 1.15) * 3, (s - 0.6) * 5)) * 0.95;
+    for (let c = 0; c < 3; c++) color[i * 3 + c] += (look[zone][c] - color[i * 3 + c]) * by;
+  }
+}
+
+function append(mesh, more) {
+  const start = mesh.position.length / 3;
+  for (const key of ['position', 'normal', 'uv', 'joints', 'weights']) mesh[key].push(...more[key]);
+  mesh.index.push(...more.index.map((i) => i + start));
+}
+
+/** A dark disc inside the collar, so there is no looking down into empty clothes. */
+function lining(joint, flat) {
+  const round = 16;
+  const out = { position: [joint.x, joint.y + 0.02, joint.z + 0.02], normal: [0, 1, 0], uv: [...flat], index: [], joints: [bone('neck'), 0, 0, 0], weights: [1, 0, 0, 0] };
+  for (let i = 0; i < round; i++) {
+    const a = (i / round) * Math.PI * 2;
+    out.position.push(joint.x + Math.sin(a) * 0.095, joint.y + 0.02 - Math.cos(a) * 0.02, joint.z + 0.02 + Math.cos(a) * 0.09);
+    out.normal.push(0, 1, 0);
+    out.uv.push(...flat);
+    out.joints.push(bone('neck'), 0, 0, 0);
+    out.weights.push(1, 0, 0, 0);
+    out.index.push(0, 1 + i, 1 + ((i + 1) % round));
+  }
+  return out;
+}
+
 async function main() {
   mkdirSync(CACHE, { recursive: true });
   mkdirSync(OUT, { recursive: true });
+  const everyone = [...Object.values(HEADS), ...Object.values(OUTFITS), ...Object.values(CAST)];
+  const ids = [...new Set(everyone.map(({ id }) => id))];
   const [moves, ...files] = await Promise.all([
     download('moves.glb', async () => (await ask('animations?limit=1')).all_in_one.glb),
-    ...Object.values(CAST).map(({ id }) => download(`${id}.glb`, async () => (await ask(`characters/${id}`)).model.glb)),
+    ...ids.map((id) => download(`${id}.glb`, async () => (await ask(`characters/${id}`)).model.glb)),
   ]);
-  const people = Object.entries(CAST).map(([name, def], i) => ({ name, def, glb: files[i], rig: readRig(files[i]) }));
+  const glbs = new Map(ids.map((id, i) => [id, files[i]]));
   // Everyone uses the first character's skeleton.
-  const shared = people[0].rig;
+  const first = files[0];
+  const shared = readRig(first);
   const rest = restOf(shared);
-  const root = people[0].glb.above(people[0].glb.byName.get(BONES[0].node));
+  const root = first.above(first.byName.get(BONES[0].node));
+  const neck = Vector3.TransformCoordinates(Vector3.Zero(), shared.bind[bone('neck')]);
+  const load = (id) => readModel(glbs.get(id), readRig(glbs.get(id)), shared);
   const blob = new Blob();
   const meshes = {};
   const looks = {};
+  const pictures = {};
+  const keepOld = (name) => {
+    if (!last || only.has(name)) return false;
+    for (const n of [name, `${name}-armed`]) if (last.manifest.meshes[n]) meshes[n] = reuse(blob, n);
+    looks[name] = last.manifest.zones[name];
+    return true;
+  };
+  const flat = [0.5, 1 - STRIP / 2];
+  const byHue = (zoneOf) => (r, g, b, at) => zoneOf(...hsv(r, g, b), at);
 
-  for (const { name, def, glb, rig } of people) {
-    const model = readModel(glb, rig, shared);
-    const neck = Vector3.TransformCoordinates(Vector3.Zero(), shared.bind[bone('neck')]);
-    const fewer = await simplify(model, def.triangles, neck);
-    const low = await unwrap(model, fewer, def.texture);
-    const zoneOf = (r, g, b, at) => def.zones.indexOf(def.zoneOf(r, g, b, at));
-    const { color, zones } = await paint(glb, model, low, def.texture, zoneOf);
-    bleed(color, zones, def.texture, def.texture / 128);
-    settle(zones, def.texture);
-    if (def.gain) color.forEach((v, i) => (color[i] = Math.min(255, v * def.gain)));
-
-    // Average colour of each zone, which is what a new colour replaces.
-    const sums = def.zones.map(() => [0, 0, 0, 0]);
-    for (let i = 0; i < zones.length; i++) {
-      const s = sums[zones[i]];
-      for (let c = 0; c < 3; c++) s[c] += color[i * 3 + c];
-      s[3]++;
+  for (const [kind, parts] of [['head', HEADS], ['outfit', OUTFITS]]) {
+    for (const [key, part] of Object.entries(parts)) {
+      const name = `${kind}-${key}`;
+      pictures[name] = kind === 'head' ? 1024 : 1536;
+      if (keepOld(name)) continue;
+      const glb = glbs.get(part.id);
+      const whole = load(part.id);
+      const side = divide(whole, await vertexColors(glb, whole), part.isHead);
+      const isHead = kind === 'head';
+      const def = isHead
+        ? { zones: ['fixed', 'skin', 'hair'], triangles: 6500, texture: pictures[name], flats: (look) => [[look.skin.map((v) => Math.round(v * 0.86)), 1]] }
+        : { zones: part.zones, triangles: 10500, texture: pictures[name], flats: () => [[[22, 22, 26], 0]] };
+      const { mesh, look } = await shrink(name, { ...def, heal: part.heal, zoneOf: byHue(part.zoneOf) }, glb, keep(whole, side, isHead ? 1 : 0), neck);
+      if (isHead) {
+        for (let i = 1; i < mesh.position.length; i += 3) mesh.position[i] += part.lift ?? 0;
+        append(mesh, neckTube(neck, { head: bone('head'), neck: bone('neck'), chest: bone('chest') }, flat));
+      } else append(mesh, lining(neck, flat));
+      meshes[name] = store(blob, mesh);
+      looks[name] = look;
     }
-    const strip = Math.round(def.texture * (1 - STRIP));
-    SWATCHES.forEach((hex, i) => {
-      const rgb = Buffer.from(hex.slice(1), 'hex');
-      const wide = def.texture / SWATCHES.length;
-      for (let y = strip + 2; y < def.texture; y++) for (let x = i * wide; x < (i + 1) * wide; x++) {
-        rgb.copy(color, (y * def.texture + x) * 3);
-        zones[y * def.texture + x] = 0;
-      }
-    });
-    const shape = { width: def.texture, height: def.texture };
-    await sharp(color, { raw: { ...shape, channels: 3 } }).webp({ quality: 88 }).toFile(join(OUT, `${name}.webp`));
-    await sharp(zones, { raw: { ...shape, channels: 1 } }).png({ compressionLevel: 9 }).toFile(join(OUT, `${name}-zones.png`));
-    looks[name] = Object.fromEntries(def.zones.map((z, i) => [z, sums[i].slice(0, 3).map((v) => Math.round(v / Math.max(1, sums[i][3])))]));
-
-    const mesh = { position: [], normal: [], uv: [...low.uv], index: [...low.index], joints: [], weights: [] };
-    for (const i of low.from) {
-      mesh.position.push(...model.position.subarray(i * 3, i * 3 + 3));
-      mesh.normal.push(...model.normal.subarray(i * 3, i * 3 + 3));
-      mesh.joints.push(...model.joints.subarray(i * 4, i * 4 + 4));
-      mesh.weights.push(...model.weights.subarray(i * 4, i * 4 + 4));
-    }
+  }
+  for (const [name, def] of Object.entries(CAST)) {
+    pictures[name] = def.texture;
+    if (keepOld(name)) continue;
+    const { mesh, look } = await shrink(name, def, glbs.get(def.id), load(def.id), neck);
+    looks[name] = look;
     meshes[name] = store(blob, mesh);
     if (def.rifle) meshes[`${name}-armed`] = store(blob, armed(mesh, moves, rest, root));
-    console.log(`${name}: ${low.index.length / 3} triangles, ${low.from.length} vertices`);
   }
 
   const manifest = {
@@ -253,7 +357,8 @@ async function main() {
     clips: clips(moves, rest, root, blob),
     swatches: {},
     zones: looks,
-    body: proportions(rest, meshes),
+    pictures,
+    body: proportions(rest, HERO_HEIGHT),
   };
   writeFileSync(join(OUT, 'cast.json'), JSON.stringify(manifest));
   writeFileSync(join(OUT, 'cast.bin'), Buffer.concat(blob.parts));

@@ -31,6 +31,7 @@ interface Shot {
 export class Projectiles {
   /** Shots dodged through go back where they came from. */
   reflect = false;
+  onFire: ((from: Vector3) => void) | undefined;
   /** A shot went through the player in the middle of a dodge. */
   onDodged: (() => void) | undefined;
   private readonly live: Shot[] = [];
@@ -61,6 +62,7 @@ export class Projectiles {
     mesh.setEnabled(true);
     mesh.position.copyFrom(from);
     this.live.push({ mesh, velocity: velocity.clone(), damage, life: LIFE, owner, returned: false });
+    this.onFire?.(from);
   }
 
   update(dt: number, player: Player): void {
@@ -102,6 +104,11 @@ export class Projectiles {
       n++;
     }
     return n;
+  }
+
+  /** Undo the last one, as if it had never been. */
+  takeBack(): void {
+    if (this.live.length > 0) this.recycle(this.live.length - 1);
   }
 
   clear(): void {

@@ -42,6 +42,16 @@ export class PlayerLook {
     this.view.applyPose(animator.pose);
   }
 
+  /** For menus: standing about. */
+  stand(dt: number): void {
+    const { animator } = this.view;
+    animator.overlay(null);
+    animator.play('idle', { loop: true });
+    this.wasDown = this.carried = false;
+    animator.update(dt);
+    this.view.applyPose(animator.pose);
+  }
+
   update(m: PlayerMotion): void {
     const { animator } = this.view;
     if (this.time === 0) return;

@@ -2,6 +2,8 @@
 
 Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape a sealed city through four districts by throwing everything in it. Every capture resets the day; you keep what you remember.
 
+Where all of this is heading: [VISION.md](VISION.md).
+
 ```sh
 cd game
 npm install
@@ -29,6 +31,27 @@ npm run build    # static files in dist/, works from any sub-path
 | Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
 | The bridge | The Warden | Break it, pull it loose, throw it over the side |
 
+## Downtown
+
+On the title page, apart from a run across the districts. Four crossings in the look the whole game is heading for (see [VISION.md](VISION.md)), and a day of its own: every street is closed, and four ways seem to lead out. Each is worked by breaking two locks.
+
+- **Three are dead ends**, whatever powers you have. Each pays for finding out, and each leaves a hint at the one that works.
+- **Every alarm at a dead end stops the trains** for three minutes and brings more agents.
+- **What you found out stays.** The next day starts with it on the map: a violet cross for a dead end, a green tick for the way out.
+- The streets, the timetable and the signals are the same every day. Agents, reinforcements and cards are not.
+
+<details>
+<summary>Which way is which (spoils it)</summary>
+
+| Way | What happens | Pays |
+| --- | --- | --- |
+| River bridge | Jams halfway down | 45 fragments |
+| Subway | The tunnel has come down | 15 fragments, health, a card |
+| Checkpoint | The field comes back | 25 fragments, a card |
+| Quarry Street station | The next train has to stop. Be on the platform | The way out |
+
+</details>
+
 ## Controls
 
 | Action | Mouse and keyboard | Controller |
@@ -41,22 +64,34 @@ npm run build    # static files in dist/, works from any sub-path
 | Dodge (no damage while it lasts) | Shift | B |
 | Choose a card | Mouse or A / D, then click; or its number | Left stick, then A |
 | Other cards, once bought | R | X |
+| Lock on, let go | Middle click or F | Press right stick |
+| Next target while locked on | Flick the mouse | Flick the right stick |
 | Pause | Esc | Menu |
 
-Pausing frees the mouse and shows the tuning sliders and test buttons: load test, break locks, random modifier, next power, next district, full heat, fragments, new run, erase progress. Under them, the hero's height, build and colours. All of it is saved in the browser.
+Menus work with the mouse, the arrow keys and the controller. While locked on to something that cannot be lifted, grab takes the nearest loose thing ahead.
+
+The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion) and mirrors the city in wet asphalt. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
+
+Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
+
+**Measure speed** plays six fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
 | `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, power tiers, lab, story, and four districts with their blocks |
-| `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
+| `src/city/` | Downtown: street plan (`streets.ts`), the four ways out (`ways.ts`), a day there (`Escape.ts`), towers, signs, rail, traffic, signals, pedestrians, wet ground |
+| `src/run/` | What every day has in common (`Day.ts`), and one attempt across the districts: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
 | `src/world/` | Turns block data into a level; gates; enemy pathing; trains; timed dangers |
 | `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
 | `src/abilities/` | Ability interface and four slots: grab, burst, hover, singularity |
 | `src/modifiers/Modifiers.ts` | What each modifier does |
 | `src/combat/` | Explosions, warning rings, beams, suppression fields |
-| `src/anim/`, `src/render/`, `src/ui/` | Animation, drawing, page |
+| `src/audio/` | Sounds for what the game announces, and the music, played live from `music.json` |
+| `src/anim/`, `src/ui/` | Animation, page and menus |
+| `src/bench/` | Speed measurement: fixed views, timing, report |
+| `src/render/` | Physically based materials, light and sky of each district, shadows, effects, quality levels |
 | `src/assets/Cast.ts` | Who wears which body, in which colours, height and build |
 | `src/input/bindings.ts` | Named actions; the only file that mentions keys or buttons |
 | `src/core/events.ts` | Everything the game announces: grab, throw, impact, death and more |
@@ -68,9 +103,17 @@ Pausing frees the mouse and shows the tuning sliders and test buttons: load test
 - **Block:** add an entry to `blocks` in a `district*.json`. Positions are `[x, z]` from the block's entrance; a block is 48 m long and 40 m wide. The tests check that enemies and drop points have floor and a route.
 - **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
+- **Material:** `finishes.json` says how rough and how metallic each finish is, and which finish every model, floor and part of a person has. A new model needs a line there.
+- **Light:** `WEATHER` in `src/render/setupRendering.ts` holds sun, sky, fog, surroundings and softness of shadows for each district. What shiny things reflect is worked out from the same values.
+- **Something new to see in a fight:** if it is not in the scene from the start, add it to `src/render/Rehearsal.ts`, or the game stutters the first time it shows.
+- **Ambient occlusion:** reach, strength and fading distance are at the top of `src/render/occlusion.ts`; how closely it looks is in `quality.ts`. It only holds back light from the surroundings, never the sun.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
 - **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.
+- **Hint:** text goes in `hints.json`, and when it shows in `Coach.ts`.
+- **Sound:** put an MP3 in `src/audio/files/`, name it in `sounds.json`, and play it from `Soundtrack.ts`. A prop's `sound` says what it is made of.
+- **Music:** each district has a tempo, a root note, four chords and a bass line in `music.json`. Layers join in as heat rises.
+- **Head or outfit for the hero:** add it in `tools/characters/parts.mjs`, name it in `creator.json`, and bake.
 - **Story:** scenes play in order from `wakes` in `story.json`, one per awakening; `again` repeats after the last.
 
 ## Art
@@ -79,7 +122,7 @@ Characters and animations come from the [OpenGame Game Character Database](https
 
 | In the game | Character |
 | --- | --- |
-| Hero | Istra Ember of Quarry |
+| Hero | Istra Ember of Quarry, with heads and outfits from others |
 | Agents, one of two at random | Istra Ember of Switchyard, Neri Gale of Switchyard |
 | Riot unit | Kestrel Braid |
 | Riot Captain | Demir Aslan |
@@ -87,11 +130,16 @@ Characters and animations come from the [OpenGame Game Character Database](https
 | Suppressor | Neri Flint of Glasshouse |
 | Drone Controller | Sorel Flint of Glasshouse |
 | Suppressor Commander | Venn Flint of Quarry |
+| Pedestrians | Layla Salameh, Daniel Quay, Earl Yazzie, Boleslaw Kaminski, Dario Marsh, Valeria Mamani |
 
-They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000, and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but the hero cannot be changed.
+They are free to use in a game but may not be redistributed, so they are **not in this repository**. `npm run characters` downloads them, cuts them from about 195,000 triangles to between 7,000 and 16,000 (pedestrians to 2,200, and 600 from afar), and writes `src/cast/`, which git ignores. Behind a proxy, set `NODE_USE_ENV_PROXY=1`. Without the models the game still runs, with the KayKit people below, but there is no character creator.
 
 `npm test` uses the KayKit people. `CAST=1 npm test` plays the same tests with the downloaded ones.
 
-What can be changed: colours by zone, height, build, and the whole body. Each model is a single mesh, so hair, face and clothes are not separate parts.
+The hero is put together from a head and an outfit, cut from several of these characters: eight heads and four outfits, with colours for skin, hair and three zones of clothing. Face and hair come as one piece.
 
 `src/assets/` is baked by `tools/bake_assets.py` from the [KayKit](https://kaylousberg.com/game-assets) City Builder, Adventurers and Prototype packs by Kay Lousberg, released under CC0. Shields, drones, the Warden and some street furniture are generated by the script. To rebuild: `python3 tools/bake_assets.py <folder with the packs>` (needs numpy and Pillow).
+
+## Sound
+
+The effects and ambience in `src/audio/files/` come from the npm package [game-sound-effects](https://www.npmjs.com/package/game-sound-effects), whose sounds are released under CC0. The music is synthesised in the browser; there are no music files.

@@ -37,8 +37,11 @@ export function readModel(glb, rig, shared) {
   return { position, normal, uv: glb.accessor(a.TEXCOORD_0), index: Uint32Array.from(glb.accessor(indices)), joints, weights };
 }
 
-/** Fewer triangles, ignoring the original texture layout, with extra detail kept in the face. */
-export async function simplify(model, triangles, neck) {
+/**
+ * Fewer triangles, ignoring the original texture layout, with extra detail kept in the face.
+ * Heads are made of many small pieces, which are the first to go when very few triangles are left. `head` sets some aside for them.
+ */
+export async function simplify(model, triangles, neck, head = 0) {
   await MeshoptSimplifier.ready;
   const same = MeshoptSimplifier.generatePositionRemap(model.position, 3);
   const welded = Uint32Array.from(model.index, (i) => same[i]);
@@ -52,7 +55,21 @@ export async function simplify(model, triangles, neck) {
     stretched[i + 2] = neck.z + (stretched[i + 2] - neck.z) * k;
   }
   const [index] = MeshoptSimplifier.simplify(welded, stretched, 3, triangles * 3, 1, ['Permissive']);
-  return index;
+  if (!head) return index;
+  const part = (within) => {
+    const out = [];
+    for (let i = 0; i < welded.length; i += 3) {
+      const up = Math.min(...[0, 1, 2].map((k) => model.position[welded[i + k] * 3 + 1])) - neck.y;
+      if (within(up)) out.push(welded[i], welded[i + 1], welded[i + 2]);
+    }
+    return Uint32Array.from(out);
+  };
+  // They overlap a little, so that no gap shows at the neck.
+  const body = part((up) => up < 0.05);
+  const above = part((up) => up >= 0);
+  const [low] = MeshoptSimplifier.simplify(body, model.position, 3, (triangles - head) * 3, 1, ['Permissive']);
+  const [top] = MeshoptSimplifier.simplifySloppy(above, model.position, 3, null, head * 3, 1);
+  return Uint32Array.from([...low, ...top]);
 }
 
 /** A new texture layout. Returns the vertices to keep, by their number in `model`, with their new coordinates. */

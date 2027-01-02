@@ -28,6 +28,8 @@ export interface AbilityContext {
   has(id: ModifierId): boolean;
   spawnProp(type: string, position: Vector3): Entity;
   hit(entity: Entity, damage: number): void;
+  /** What the view is locked on to, if anything. */
+  readonly locked: Entity | null;
   /** Things in this level that a lifted agent can hold on to. */
   readonly posts: readonly PostDef[];
 }

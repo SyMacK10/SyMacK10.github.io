@@ -83,7 +83,8 @@ export class FlowField {
     }
   }
 
-  compute(target: Vector3): void {
+  /** Nobody farther than `reach` steps away needs to know the way. */
+  compute(target: Vector3, reach = Infinity): void {
     this.distance.fill(UNREACHED);
     const start = this.nearestFree(target);
     if (start < 0) return;
@@ -92,6 +93,7 @@ export class FlowField {
     let tail = 1;
     for (let head = 0; head < tail; head++) {
       const i = this.queue[head];
+      if (this.distance[i] >= reach) break;
       for (let k = 0; k < 4; k++) {
         const j = this.step(i, NEIGHBOURS[k][0], NEIGHBOURS[k][1]);
         if (j < 0 || this.distance[j] !== UNREACHED) continue;

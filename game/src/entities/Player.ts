@@ -39,6 +39,8 @@ export class Player {
   airLift = false;
   /** Asked when a hit would be the last. True means it was not. */
   onFatal: (() => boolean) | undefined;
+  onHurt: ((amount: number) => void) | undefined;
+  onMove: ((what: 'dodge' | 'jump' | 'land', speed: number) => void) | undefined;
   /** Multiplies run speed. */
   boost = 1;
   /** Fastest fall allowed. */
@@ -84,7 +86,7 @@ export class Player {
     this.controller.maxSlopeCosine = Math.cos((50 * Math.PI) / 180);
 
     this.look = new PlayerLook(views.character('hero', 1, def.height / 2, start));
-    this.syncMesh();
+    this.syncView();
   }
 
   /** Capsule centre. */
@@ -134,6 +136,7 @@ export class Player {
 
   private lose(amount: number): void {
     this.health = Math.max(0, this.health - amount);
+    if (amount > 0) this.onHurt?.(amount);
     if (this.health === 0 && this.onFatal?.()) this.health = 1;
   }
 
@@ -164,14 +167,14 @@ export class Player {
     this.controller.setVelocity(this.velocity);
     this.controller.setPosition(this.start);
     this.coyote = this.jumpBuffer = this.dodgeTimer = this.dodgeCooldown = 0;
-    this.syncMesh();
+    this.syncView();
   }
 
   teleport(position: Vector3): void {
     this.controller.setPosition(position);
     this.velocity.setAll(0);
     this.controller.setVelocity(this.velocity);
-    this.syncMesh();
+    this.syncView();
   }
 
   update(dt: number, input: InputManager, yaw: number, pitch = 0): void {
@@ -184,8 +187,10 @@ export class Player {
 
     const support = this.controller.checkSupport(dt, DOWN);
     const rising = this.velocity.y > 0.5 && this.coyote <= 0;
+    const wasFalling = this.grounded ? 0 : -this.velocity.y;
     this.grounded = support.supportedState === CharacterSupportedState.SUPPORTED && !rising;
 
+    if (this.grounded && wasFalling > 2) this.onMove?.('land', wasFalling);
     this.coyote = this.grounded ? def.coyoteTime : this.coyote - dt;
     this.jumpBuffer = input.pressed('jump') ? def.jumpBuffer : this.jumpBuffer - dt;
     this.dodgeCooldown -= dt;
@@ -207,6 +212,7 @@ export class Player {
       this.dodgeCooldown = def.dodgeGap;
       this.dodges--;
       this.breath = def.dodgeCooldown;
+      this.onMove?.('dodge', def.dodgeSpeed);
       lift = this.airLift && !this.grounded;
       const length = Math.hypot(wishX, wishZ);
       // With no direction held, hop back out of trouble.
@@ -267,6 +273,7 @@ export class Player {
 
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       v.y = def.jumpSpeed;
+      this.onMove?.('jump', def.jumpSpeed);
       this.jumpBuffer = 0;
       this.coyote = 0;
       this.grounded = false;
@@ -294,7 +301,7 @@ export class Player {
     if (this.position.y < FALL_DEPTH) this.climbBack();
     else if (this.grounded && this.position.y > 0 && this.surrounded()) this.safe.copyFrom(this.position);
     this.recover(dt);
-    this.syncMesh();
+    this.syncView();
     this.look.advance(dt);
   }
 
@@ -309,7 +316,6 @@ export class Player {
     this.look.update({ vx: velocity.x, vz: velocity.z, yaw, grounded, dodge, carrying, down: !this.alive });
   }
 
-  /** Over the edge: it costs health, but the way back is short. */
   /** Solid ground on every side: a place to come back to without falling straight off again. */
   private surrounded(): boolean {
     return [0, 1, 2, 3].every((i) => {
@@ -318,6 +324,7 @@ export class Player {
     });
   }
 
+  /** Over the edge: it costs health, but the way back is short. */
   private climbBack(): void {
     this.lose(FALL_DAMAGE);
     this.unhurt = 0;
@@ -343,7 +350,8 @@ export class Player {
     return hit && hit.normal.y > this.controller.maxSlopeCosine ? Math.max(0, hit.distance - foot) : null;
   }
 
-  private syncMesh(): void {
+  /** Put what is seen where the body is. */
+  syncView(): void {
     const { mesh } = this.look.view;
     mesh.position.copyFrom(this.position);
     if (mesh.rotationQuaternion) Quaternion.RotationYawPitchRollToRef(this.yaw, 0, 0, mesh.rotationQuaternion);

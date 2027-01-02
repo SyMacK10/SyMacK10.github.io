@@ -4,23 +4,35 @@ import { Scene } from '@babylonjs/core/scene';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import atlasUrl from './assets/atlas.png?url';
-import { Cast, type LookChange } from './assets/Cast';
+import { benchmark, type Options } from './bench/benchmark';
+import { repeatably } from './bench/views';
+import { startAudio } from './audio/start';
+import { layOutLoop } from './city/loop';
+import { Cast } from './assets/Cast';
 import { Pack, type PackManifest } from './assets/Pack';
 import manifest from './assets/pack.json';
-import packUrl from './assets/pack.bin?url';
+import { bytes } from './core/bytes';
+import { seeded } from './core/random';
+import { Settings } from './core/settings';
 import { Tuning } from './core/tuning';
 import { LOOKS } from './data';
+import { setupRumble } from './feel/Rumble';
 import { Game } from './Game';
 import { Profile } from './run/Profile';
 import { GamepadDevice } from './input/GamepadDevice';
 import { InputManager } from './input/InputManager';
 import { KeyboardMouseDevice } from './input/KeyboardMouseDevice';
 import { PointerLock } from './input/PointerLock';
-import { dressCast, loadPictures } from './render/dressCast';
+import { Wardrobe } from './render/dressCast';
+import { AutoQuality, DETAIL, without, type Effect } from './render/quality';
 import { setupRendering } from './render/setupRendering';
+import { BenchmarkPanel } from './ui/BenchmarkPanel';
+import { Creator } from './ui/Creator';
 import { DebugPanel } from './ui/DebugPanel';
-import { HeroPanel } from './ui/HeroPanel';
 import { Hud } from './ui/Hud';
+import { Menu } from './ui/Menu';
+import { creditsPage, pausePage, settingsPage, titlePage, type Actions } from './ui/pages';
+import { Stage } from './ui/Stage';
 
 function safeStorage(): Storage | undefined {
   try {
@@ -30,125 +42,258 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-async function loadPack(contents: PackManifest, url: string): Promise<Pack> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`models did not load (${response.status})`);
-  return new Pack(contents, await response.arrayBuffer());
-}
-
-/** Written by `npm run characters`. A fresh copy of the code has none, and makes do with the people in `assets`. */
-const castFiles = import.meta.glob<string>('./cast/*.{bin,webp,png}', { query: '?url', import: 'default', eager: true });
+/**
+ * Written by `npm run characters`. A fresh copy of the code has none, and makes do with the people in `assets`.
+ * Some hosts let a page fetch files, but not pictures written into the code: even the smallest stays a file.
+ */
+const castFiles = import.meta.glob<string>('./cast/*.{webp,png}', { query: '?url&no-inline', import: 'default', eager: true });
+/** Models travel inside a script: some hosts serve files of an unknown type only as downloads. */
+const castBin = import.meta.glob<string>('./cast/cast.bin', { query: '?url&inline', import: 'default' })['./cast/cast.bin'];
 const castManifest = import.meta.glob<PackManifest>('./cast/cast.json', { import: 'default' })['./cast/cast.json'];
 
 async function loadCast() {
-  if (!castManifest) return null;
-  const contents = await castManifest();
+  if (!castManifest || !castBin) return null;
+  const [contents, bin] = await Promise.all([castManifest(), castBin()]);
   const urls = Object.keys(contents.zones ?? {}).map((skin) => [
     skin,
     { color: castFiles[`./cast/${skin}.webp`], zones: castFiles[`./cast/${skin}-zones.png`] },
   ]);
-  const [people, pictures] = await Promise.all([
-    loadPack(contents, castFiles['./cast/cast.bin']),
-    loadPictures(Object.fromEntries(urls)),
-  ]);
-  return { cast: new Cast(people, LOOKS), pictures };
+  const pack = new Pack(contents, bytes(bin));
+  /** Everyone as they come, before anybody dresses up. */
+  const dress = () => {
+    const cast = new Cast(pack, LOOKS);
+    return { cast, wardrobe: new Wardrobe(cast, Object.fromEntries(urls)) };
+  };
+  return { ...dress(), dress };
 }
 
-const HERO_KEY = 'grab-and-launch.hero';
-
-/** The hero's look is kept between visits. */
-function restoreHero(cast: Cast, store: Storage | undefined): void {
-  try {
-    const saved = JSON.parse(store?.getItem(HERO_KEY) ?? 'null') as LookChange | null;
-    if (saved) cast.change('hero', saved);
-  } catch {
-    // Unreadable storage: keep the look in the data file.
-  }
-}
+const loadHavok = () => HavokPhysics({ locateFile: () => havokWasmUrl });
 
 async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
   if (!canvas || !hudRoot) throw new Error('Page is missing #game or #hud');
 
+  const store = safeStorage();
+  const settings = new Settings(store);
   const engine = new Engine(canvas, true, { stencil: false, powerPreference: 'high-performance' });
-  // Sharp on high-density screens without paying for every last pixel.
-  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
   const [havok, pack, people] = await Promise.all([
-    HavokPhysics({ locateFile: () => havokWasmUrl }),
-    loadPack(manifest, packUrl),
+    loadHavok(),
+    import('./assets/pack.bin?url&inline').then((bin) => new Pack(manifest, bytes(bin.default))),
     loadCast(),
   ]);
   const scene = new Scene(engine);
 
-  const store = safeStorage();
-  if (people) restoreHero(people.cast, store);
   const tuning = new Tuning(store);
   const gamepad = new GamepadDevice(() => tuning.get('stickSensitivity'));
-  const input = new InputManager([new KeyboardMouseDevice(canvas), gamepad]);
-  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast, profile: new Profile(store) });
-  setupRendering(game, atlasUrl);
-  if (people) dressCast(people.cast, game.materials, people.pictures);
+  const mouse = new KeyboardMouseDevice(canvas, () => settings.get('mouse'));
+  const input = new InputManager([mouse, gamepad]);
+  const game = new Game(scene, havok, input, tuning, { pack, cast: people?.cast, profile: new Profile(store), guided: true });
+  const stage = new Stage(game);
+  const creator = people && new Creator(people.cast, people.wardrobe, stage, store);
+  await people?.wardrobe.fetchAll();
+  const rendering = setupRendering(game, atlasUrl);
+  people?.wardrobe.hang(game.materials);
   game.start();
 
-  const hud = new Hud(hudRoot, game, () => engine.getFps());
-  const panel = new DebugPanel(hudRoot, game, tuning);
-  if (people) {
-    const { cast } = people;
-    panel.root.append(
-      new HeroPanel(cast, (look) => {
-        try {
-          store?.setItem(HERO_KEY, JSON.stringify(look));
-        } catch {
-          // Storage full or blocked: the look lasts for this visit.
-        }
-      }).root,
-    );
-  }
+  setupRumble(game, (slow, fast, seconds) => {
+    if (settings.get('vibration') && input.device === 'gamepad') gamepad.rumble(slow, fast, seconds);
+  });
+  const audio = startAudio(game, settings);
+  const auto = new AutoQuality();
+  const switchedOff = new Set<Effect>();
+  const applyQuality = () => {
+    const wanted = settings.get('quality');
+    const detail = without(DETAIL[wanted === 'auto' ? auto.level : wanted], switchedOff);
+    engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, detail.sharpness));
+    rendering.setDetail(detail);
+  };
+  settings.watch(() => {
+    input.invertY = settings.get('invertY');
+    game.camera.shake = settings.get('shake');
+    game.camera.camera.fov = (settings.get('fov') * Math.PI) / 180;
+    applyQuality();
+  });
+
+  const hud = new Hud(hudRoot, game, () => (settings.get('fps') ? engine.getFps() : null));
+  const menu = new Menu(hudRoot);
+  const speed = new BenchmarkPanel(hudRoot, (options) => measure(options));
+  const debug = new DebugPanel(
+    hudRoot,
+    game,
+    tuning,
+    (effect, on) => {
+      if (on) switchedOff.delete(effect);
+      else switchedOff.add(effect);
+      applyQuality();
+    },
+    () => {
+      pause();
+      void speed.start();
+    },
+  );
+  debug.root.hidden = !new URLSearchParams(location.search).has('debug');
   const lock = new PointerLock(canvas);
 
-  const setPaused = (paused: boolean) => {
-    if (paused !== game.paused) game.setPaused(paused);
-    panel.root.hidden = !paused;
-    if (paused) lock.release();
-    else if (input.device === 'keyboardMouse') lock.request();
+  const play = () => {
+    // The very first time, there is someone to become first.
+    if (creator && !creator.made) {
+      openCreator(play);
+      return;
+    }
+    enter();
   };
-  setPaused(true);
+  const enter = () => {
+    menu.close();
+    stage.leave();
+    game.setPaused(false);
+    if (input.device === 'keyboardMouse') lock.request();
+  };
+  const openCreator = (after: () => void) => {
+    menu.open('character', (page) => creator?.build(page, () => menu.refresh(), after));
+    void creator?.prepare().catch(() => undefined);
+  };
+  const actions: Actions = {
+    play,
+    character: creator && (() => openCreator(() => menu.back())),
+    downtown: () => {
+      menu.open('wait', (page) => page.title('Downtown', 'One moment.'));
+      // Let the page show first.
+      setTimeout(() => {
+        game.visit(layOutLoop());
+        whenRehearsed = enter;
+      }, 60);
+    },
+    leave: () => {
+      game.visit(null);
+      menu.close();
+      title();
+    },
+    settings: () => menu.open('settings', (page) => settingsPage(page, settings, tuning, actions)),
+    credits: () => menu.open('credits', (page) => creditsPage(page, actions)),
+    back: () => menu.back(),
+    erase: () => {
+      game.profile.erase();
+      game.visit(null);
+      game.reset();
+      menu.close();
+      title();
+    },
+    giveUp: () => {
+      game.day?.giveUp();
+      play();
+    },
+    sure: (question, text, yes, act) =>
+      menu.open('sure', (page) => {
+        page.title(question, text);
+        page.button('Go back', () => menu.back(), true);
+        page.button(yes, act);
+      }),
+  };
+  const title = () => menu.open('title', (page) => titlePage(page, game, actions));
+  const pause = () => {
+    if (game.paused) return;
+    game.setPaused(true);
+    lock.release();
+    menu.open('pause', (page) => pausePage(page, game, actions));
+  };
+  const back = () => {
+    if (menu.page === 'character') {
+      creator?.keep();
+      stage.leave();
+    }
+    if (!menu.back() && menu.page === 'pause') play();
+  };
+  menu.onPage = (name) => {
+    hudRoot.dataset.menu = name ?? '';
+    if (name !== 'character') stage.leave();
+  };
+  document.querySelector('#loading')?.remove();
+  menu.onSound = (what) => audio.play(what);
+  game.setPaused(true);
+  title();
 
   game.onPauseAction = () => {
-    if (game.paused && lock.justLost) return;
-    setPaused(!game.paused);
+    if (!game.paused) pause();
+    else if (!lock.justLost) back();
   };
-  lock.onLost = () => setPaused(true);
+  game.onPaused = (dt) => {
+    if (menu.update(dt, input)) back();
+    if (input.device === 'gamepad') stage.spin(-input.look.x);
+  };
+  lock.onLost = pause;
   gamepad.onDisconnect = () => {
-    if (input.device === 'gamepad') setPaused(true);
+    if (input.device === 'gamepad') pause();
   };
-  window.addEventListener('blur', () => setPaused(true));
+  window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) setPaused(true);
+    if (document.hidden) pause();
   });
-  hud.pauseNotice.addEventListener('mousedown', () => {
-    input.device = 'keyboardMouse';
-    setPaused(false);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Backquote' && !speed.open) debug.root.hidden = !debug.root.hidden;
+  });
+  menu.root.addEventListener('pointermove', (e) => {
+    if (menu.page === 'character' && e.buttons & 1 && e.target === menu.root) stage.spin(-e.movementX * 0.01);
   });
   // Covers a refused lock after Esc: the next click in play takes it.
   canvas.addEventListener('mousedown', () => {
     if (!game.paused) lock.request();
   });
-  window.addEventListener('resize', () => engine.resize());
-
-  engine.runRenderLoop(() => {
-    const dt = engine.getDeltaTime() / 1000;
-    game.frame(dt);
-    hud.update(dt);
-    scene.render();
+  let measuring = false;
+  window.addEventListener('resize', () => {
+    if (!measuring) engine.resize();
   });
 
-  if (import.meta.env.DEV) Object.assign(window, { game });
+  /** Waits for a place to be ready to be looked at. */
+  let whenRehearsed: (() => void) | null = null;
+  const frame = () => {
+    const ms = engine.getDeltaTime();
+    const dt = ms / 1000;
+    game.frame(dt);
+    if (menu.page === 'character') stage.mirror(dt);
+    else if (menu.has('title')) stage.street(dt);
+    hud.update(dt);
+    audio.update(dt);
+    if (rendering.rehearse() && whenRehearsed) {
+      whenRehearsed();
+      whenRehearsed = null;
+    }
+    scene.render();
+    if (!game.paused && settings.get('quality') === 'auto' && auto.frame(ms)) applyQuality();
+  };
+  engine.runRenderLoop(frame);
+
+  /** In a world of its own, so that the player's stays as it is. */
+  const measure = async (options: Options) => {
+    engine.stopRenderLoop(frame);
+    measuring = true;
+    const other = new Scene(engine);
+    try {
+      const dressed = people?.dress();
+      // The physics engine has to be as good as new as well, or nothing would repeat itself.
+      const [engineOfItsOwn] = await Promise.all([loadHavok(), dressed?.wardrobe.fetchAll()]);
+      const [world, drawn] = repeatably(seeded(1), () => {
+        const world = new Game(other, engineOfItsOwn, new InputManager([]), new Tuning(), { pack, cast: dressed?.cast, seed: 1 });
+        return [world, setupRendering(world, atlasUrl)] as const;
+      });
+      dressed?.wardrobe.hang(world.materials);
+      return await benchmark(world, drawn, options);
+    } finally {
+      other.dispose();
+      measuring = false;
+      engine.resize();
+      // Whatever was pressed in the meantime was not meant for the game.
+      game.setPaused(true);
+      engine.runRenderLoop(frame);
+    }
+  };
+
+  if (import.meta.env.DEV) Object.assign(window, { game, people, menu, settings, measure, rendering });
 }
 
 main().catch((error: unknown) => {
   console.error(error);
+  document.querySelector('#loading')?.remove();
   const message = document.createElement('div');
   message.id = 'fatal';
   message.textContent = `The game could not start: ${error instanceof Error ? error.message : String(error)}`;

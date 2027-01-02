@@ -37,6 +37,8 @@ export interface EnemyContext {
   /** Ask for reinforcements; false if there are plenty already. */
   call(count: number, below: number): boolean;
   thud(point: Vector3, strength: number): void;
+  /** A shot that is over at once, and so is no projectile. */
+  crack(point: Vector3): void;
   spawn(type: string, floor: Vector3): Enemy;
   /** Whether a blast or bullet of this strength breaks or kills it is up to the game. */
   hit(entity: Entity, damage: number): void;
@@ -49,6 +51,8 @@ const ALERT = new Color3(1, 0.95, 0.4);
 const DEAD = new Color3(0.2, 0.2, 0.22);
 const NO_TINT = new Color3(1, 1, 1);
 const SIGHT_INTERVAL = 0.2;
+/** Someone at a post looks up when the player is this close. */
+const NOTICE = 34;
 const DROP_SPEED = 9;
 const DROP_LIMIT = 4;
 const STAND_UP_SPEED = 2.1;
@@ -71,6 +75,8 @@ export abstract class Enemy extends Entity {
   readonly def: EnemyDef;
   state: EnemyState = 'stand';
   shield: Shield | null = null;
+  /** Stays at its post until it sees the player close by, or is hurt. */
+  waits = false;
 
   protected readonly look: CharacterView | null;
   protected windup = 0;
@@ -220,9 +226,16 @@ export abstract class Enemy extends Entity {
         break;
       default:
         this.watch(dt, ctx.player);
-        this.fight(dt, ctx);
+        if (this.waits && this.onPost(ctx.player)) this.steer(dt, this.yaw());
+        else this.fight(dt, ctx);
         this.animate();
     }
+  }
+
+  private onPost(player: Player): boolean {
+    const near = Vector3.DistanceSquared(this.position, player.position) < NOTICE * NOTICE;
+    this.waits = this.look !== null && this.health >= this.maxHealth && !(near && this.seesPlayer);
+    return this.waits;
   }
 
   override update(dt: number): void {

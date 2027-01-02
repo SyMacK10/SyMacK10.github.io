@@ -4,9 +4,9 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { clamp } from '../core/math';
-import { inflate } from '../render/Materials';
+import { inflate, shine } from '../render/Materials';
 import type { BodyView, OutlineState } from './BodyView';
 import type { ViewFactory } from './EntityView';
 
@@ -24,7 +24,7 @@ export class WardenView implements BodyView {
   readonly mesh: TransformNode;
   readonly casters: AbstractMesh[] = [];
   private readonly torso: TransformNode;
-  private readonly material: StandardMaterial;
+  private readonly material: PBRMaterial;
   private readonly hull: Mesh;
   private readonly legs: Leg[] = [];
   private readonly thigh: number;
@@ -39,7 +39,7 @@ export class WardenView implements BodyView {
     const { scene, materials, pack } = views;
     this.mesh = new TransformNode('warden', scene);
     this.mesh.position.copyFrom(position);
-    this.material = materials.palette('warden-mat');
+    this.material = materials.palette('warden-mat', 'warden_body');
     this.torso = new TransformNode('warden-torso', scene);
     this.torso.parent = this.mesh;
     this.thigh = -pack.bottom('warden_thigh');
@@ -80,7 +80,7 @@ export class WardenView implements BodyView {
   }
 
   setTint(tint: Color3, amount: number): void {
-    this.material.emissiveColor.set(tint.r * amount, tint.g * amount, tint.b * amount);
+    shine(this.material, tint, amount);
   }
 
   setOutline(state: OutlineState): void {

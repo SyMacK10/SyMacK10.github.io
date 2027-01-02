@@ -1,5 +1,3 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { AbilitySlots, type AbilityContext } from './abilities/Ability';
@@ -35,10 +33,17 @@ import { Warden } from './entities/Warden';
 import { Feel } from './feel/Feel';
 import { ASSIST_CONE, applyAimAssist, type AssistTarget } from './input/aimAssist';
 import { InputManager } from './input/InputManager';
+import { LockOn } from './input/LockOn';
+import { CityLife } from './city/CityLife';
+import { CityLooks } from './city/CityLooks';
+import { Escape } from './city/Escape';
+import { Crowd } from './city/Crowd';
 import { Modifiers } from './modifiers/Modifiers';
 import { ImpactSystem } from './physics/ImpactSystem';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { Materials } from './render/Materials';
+import { Coach } from './run/Coach';
+import type { Day } from './run/Day';
 import { Profile } from './run/Profile';
 import { Run } from './run/Run';
 import { layOutDistrict, type DistrictLayout } from './world/District';
@@ -70,6 +75,8 @@ export interface GameOptions {
   seed?: number;
   /** Progress that outlasts a run. With it come the scenes before a run and the lab after; without, runs just repeat. */
   profile?: Profile;
+  /** Teach the controls as they are needed, and begin the very first run with the walk before it. */
+  guided?: boolean;
 }
 
 /** The whole simulation. Knows nothing about the DOM, so tests run it headless. */
@@ -79,8 +86,6 @@ export class Game {
   readonly entities = new EntityWorld();
   readonly materials: Materials;
   readonly views: ViewFactory;
-  /** Shared by everything built from coloured boxes. */
-  readonly surface: StandardMaterial;
   readonly player: Player;
   readonly camera: CameraRig;
   readonly director: EnemyDirector;
@@ -96,12 +101,19 @@ export class Game {
   readonly hover: HoverAbility;
   readonly singularity: SingularityAbility;
   readonly modifiers: Modifiers;
+  readonly lockOn: LockOn;
+  /** Null unless the game is guided. */
+  readonly coach: Coach | null;
   level: Level;
   /** How far up the power tree, from 1. */
   tier = 1;
-  /** Null in a test room. */
+  /** A day across the districts. Null in a test room and downtown. */
   run: Run | null = null;
+  /** A day downtown. Null anywhere else. */
+  escape: Escape | null = null;
   paused = false;
+  /** Called instead of a step while paused, with this frame's input. */
+  onPaused: ((dt: number) => void) | undefined;
   /** Fired by the named pause action; the page decides, since it also owns the mouse pointer. */
   onPauseAction: () => void = () => this.setPaused(!this.paused);
   /** The renderer hooks in here to light each new level. */
@@ -109,6 +121,13 @@ export class Game {
   /** Runs played so far; goes up on every reset. */
   resets = 0;
 
+  /** Null until there is a city to look at. */
+  cityLooks: CityLooks | null = null;
+  /** Traffic, trains and people, while the player is in the city. */
+  life: CityLife | null = null;
+
+  /** Draws the people in the street. Kept once built. */
+  private crowd: Crowd | null = null;
   private readonly scenery: SceneryModels;
   private readonly impacts: ImpactSystem;
   private readonly feel: Feel;
@@ -116,6 +135,9 @@ export class Game {
   private layout: DistrictLayout | null = null;
   private random = seeded(1);
   private seed: number;
+  private room: LevelDef | null;
+  /** A day downtown has just ended, and starts over. */
+  private again = false;
 
   constructor(
     readonly scene: Scene,
@@ -124,18 +146,19 @@ export class Game {
     readonly tuning: Tuning,
     private readonly options: GameOptions,
   ) {
+    this.room = options.room ?? null;
     this.seed = options.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.profile = options.profile ?? new Profile();
     this.physics = new PhysicsWorld(scene, havok);
     this.materials = new Materials(scene);
     this.views = new ViewFactory(scene, options.pack, options.cast ?? new Cast(options.pack), this.materials);
     this.scenery = new SceneryModels(scene, options.pack, this.materials);
-    this.surface = new StandardMaterial('surface', scene);
-    this.surface.specularColor = Color3.Black();
 
     const def = this.plan(0);
     this.level = this.buildLevel(def);
     this.player = new Player(this.views, this.physics, PLAYER, vec3(def.playerStart));
+    this.player.onHurt = (amount) => this.events.emit('hurt', { amount });
+    this.player.onMove = (what, speed) => this.events.emit(what, { point: this.player.position.clone(), speed });
     this.views.cast.onChange = (model) => {
       if (model === 'hero') this.player.look.view.restyle();
     };
@@ -152,6 +175,8 @@ export class Game {
       this.damage(e, amount);
     });
     this.telegraphs = new Telegraphs(scene);
+    this.projectiles.onFire = (from) => this.events.emit('shot', { point: from.clone(), heavy: false });
+    this.telegraphs.onAdd = (ground, kind) => this.events.emit('warning', { point: ground.clone(), memory: kind === 'memory' });
     this.beams = new Beams(scene);
     this.fields = new Fields(scene);
     this.director = new EnemyDirector(
@@ -187,6 +212,9 @@ export class Game {
       has: (id) => this.modifiers.has(id),
       spawnProp: (type, position) => this.spawnProp(type, position),
       hit: (e, amount) => this.hit(e, amount),
+      get locked() {
+        return game.lockOn.target;
+      },
       get posts() {
         return game.level.def.posts;
       },
@@ -196,6 +224,8 @@ export class Game {
     this.hover = new HoverAbility(context);
     this.singularity = new SingularityAbility(context);
     this.modifiers = new Modifiers(this);
+    this.lockOn = new LockOn(this);
+    this.coach = options.guided ? new Coach(this) : null;
     this.setTier(1);
   }
 
@@ -213,7 +243,12 @@ export class Game {
 
   /** What kind of place this is, for light and sky. */
   get theme(): Theme {
-    return this.layout?.def.theme ?? 'street';
+    return this.level.def.theme ?? this.layout?.def.theme ?? 'street';
+  }
+
+  /** Whatever day this is; null where there is nothing to win or lose. */
+  get day(): Day | null {
+    return this.run ?? this.escape;
   }
 
   /** Powers do not work where the player is standing. */
@@ -233,7 +268,8 @@ export class Game {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    if (paused) this.input.clearDevices();
+    // Whatever was pressed belongs to the menu, not to what comes after it.
+    this.input.clearDevices();
     this.input.clearEdges();
   }
 
@@ -243,23 +279,29 @@ export class Game {
     this.input.update(dt);
     if (this.input.pressed('pause')) this.onPauseAction();
     if (this.paused) {
+      this.onPaused?.(dt);
       // Edges made while paused are dropped: a body held at pause stays held afterwards.
       this.input.clearEdges();
       return;
     }
     if (dt === 0) return;
-    if (this.run && this.run.phase !== 'play') {
-      this.run.updateMenu(dt);
-      if (this.run.phase === 'wake') for (const entity of this.entities.all) entity.updateView(dt);
+    const { day } = this;
+    if (day && day.phase !== 'play' && day.phase !== 'prologue') {
+      day.updateMenu(dt);
+      if (day.phase === 'wake') {
+        for (const entity of this.entities.all) entity.updateView(dt);
+        this.life?.show();
+      }
       this.input.clearEdges();
       return;
     }
+    if (this.input.pressed('lock') && day?.phase !== 'prologue') this.lockOn.toggle();
     this.applyLook(dt);
     if (this.feel.update(dt)) {
       // Hit-stop: the world freezes but the view stays live. Edges wait for the next step.
       this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
     } else {
-      const time = this.run?.settled ? dt * END_SPEED : dt * this.modifiers.pace;
+      const time = this.day?.settled ? dt * END_SPEED : dt * this.modifiers.pace;
       const steps = Math.max(1, Math.ceil(time / MAX_STEP));
       for (let i = 0; i < steps; i++) {
         this.step(time / steps);
@@ -268,28 +310,40 @@ export class Game {
     }
     for (const entity of this.entities.all) entity.updateView(dt);
     this.player.updateView();
-    if (!this.run && !this.player.alive) {
+    this.life?.show();
+    if (!this.day && !this.player.alive) {
       this.events.emit('death', { kind: 'player', entity: undefined });
       this.reset();
     }
   }
 
-  /** Start over: a new run with a new layout, or the same room again. */
-  reset(): void {
+  /** Start over: a new run with a new layout, the one that belongs to `seed`, or the same room again. */
+  reset(seed?: number): void {
+    this.again = Boolean(this.escape?.outcome);
     this.abilities.cancelAll();
-    this.run?.dispose();
-    this.run = null;
+    this.day?.dispose();
+    this.run = this.escape = null;
     this.clear();
     this.modifiers.clear();
     this.resets++;
-    if (!this.options.room) {
+    if (this.room) {
+      this.setTier(this.room.tier ?? this.tier);
+    } else {
       this.setTier(1);
-      this.seed = (this.seed * 48271 + 11) % 2147483647;
+      this.seed = seed ?? (this.seed * 48271 + 11) % 2147483647;
       this.load(this.plan(0));
     }
     this.player.reset(vec3(this.level.def.playerStart));
     this.camera.reset();
     this.populate();
+  }
+
+  /** Leave the runs for this place, where there is none, or come back to them with null. */
+  visit(room: LevelDef | null): void {
+    if (room === this.room) return;
+    this.room = room;
+    if (room) this.load(this.plan(0));
+    this.reset();
   }
 
   /** On to another district, keeping everything the run has gathered. */
@@ -342,8 +396,11 @@ export class Game {
 
   /** Decide what the next level looks like. */
   private plan(district: number): LevelDef {
-    const { room, pack } = this.options;
-    if (room) return room;
+    const { pack } = this.options;
+    if (this.room) {
+      this.layout = null;
+      return this.room;
+    }
     if (district === 0) this.random = seeded(this.seed);
     this.layout = layOutDistrict(DISTRICTS[district], pack, this.random);
     return this.layout.level;
@@ -351,6 +408,8 @@ export class Game {
 
   /** Everything that moves goes; the run and its picks stay. */
   private clear(): void {
+    this.life?.dispose();
+    this.life = null;
     this.director.clear();
     this.projectiles.clear();
     this.blasts.clear();
@@ -359,6 +418,7 @@ export class Game {
     this.beams.clear();
     this.entities.clear();
     this.feel.clear();
+    this.lockOn.clear();
   }
 
   private load(def: LevelDef): void {
@@ -369,7 +429,7 @@ export class Game {
   }
 
   private buildLevel(def: LevelDef): Level {
-    return new Level(this.scene, def, this.scenery, this.surface);
+    return new Level(this.scene, def, this.scenery, this.materials.surface, () => (this.cityLooks ??= new CityLooks(this.scene, this.materials)));
   }
 
   private buildFlow(def: LevelDef): FlowField {
@@ -385,17 +445,32 @@ export class Game {
     for (const p of def.props) this.spawnProp(p.type, vec3(p.pos), p.yaw);
     for (const [x, z, yaw] of def.hoists ?? []) this.hang(x, z, yaw);
     this.director.dropHeight = Math.min(DROP_HEIGHT, def.ceiling - 1.6);
+    this.director.reach = def.city?.blocks ? CITY_REACH : Infinity;
+    if (def.city && this.level.city) this.life = new CityLife(this, def.city, this.level.city, this.people());
+    if (def.city?.ways && this.life && this.level.city?.works) {
+      this.escape = new Escape(this, seeded(this.seed + this.resets), this.options.profile !== undefined, def.city, this.life, this.level.city.works, this.again);
+    }
     if (this.layout) {
-      this.run ??= new Run(this, this.random, this.options.profile !== undefined);
+      this.run ??= new Run(this, this.random, this.options.profile !== undefined, this.options.guided);
       this.run.arrive(this.layout, district);
     }
     this.camera.update(1, player, this.tuning.get('cameraDistance'));
     // Let everyone find their feet before they are looked at.
-    if (this.run?.phase === 'wake') {
-      for (let i = 0; i < SETTLE_STEPS; i++) {
-        this.physics.step(1 / 60);
-        for (const entity of this.entities.all) entity.update(1 / 60);
-      }
+    if (this.day?.phase === 'wake') this.settle();
+  }
+
+  private people(): Crowd {
+    if (!this.crowd) {
+      this.crowd = new Crowd(this.scene, this.views.cast, this.materials);
+      for (const mesh of this.crowd.casters) this.views.onCaster?.(mesh);
+    }
+    return this.crowd;
+  }
+
+  settle(): void {
+    for (let i = 0; i < SETTLE_STEPS; i++) {
+      this.physics.step(1 / 60);
+      for (const entity of this.entities.all) entity.update(1 / 60);
     }
   }
 
@@ -409,14 +484,20 @@ export class Game {
 
   private step(dt: number): void {
     // A finished run plays itself out without the player.
-    const input = this.run?.settled ? this.idle : this.input;
+    const { prologue } = this.day ?? {};
+    const input = this.day?.settled || prologue ? this.idle : this.input;
+    // Before the powers there is only walking.
+    this.idle.move.x = this.input.move.x * (prologue?.pace ?? 0);
+    this.idle.move.y = this.input.move.y * (prologue?.pace ?? 0);
     this.beams.begin();
     this.modifiers.update(dt);
     this.player.update(dt, input, this.camera.yaw, this.camera.pitch);
     this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
     this.fields.update(dt);
     this.abilities.update(dt, input, this.suppressed);
-    this.run?.update(dt);
+    this.day?.update(dt);
+    this.life?.update(dt);
+    this.coach?.update(dt);
     this.director.update(dt);
     for (const entity of [...this.entities.all]) {
       entity.update(dt);
@@ -460,8 +541,13 @@ export class Game {
 
   private applyLook(dt: number): void {
     const { look, move } = this.input;
-    if (this.run?.settled) {
+    if (this.day?.settled || this.day?.prologue?.awake === false) {
       this.camera.look(0, 0, dt);
+      return;
+    }
+    if (this.lockOn.target) {
+      const turn = this.lockOn.steer(look, dt);
+      this.camera.look(turn.x, turn.y, dt);
       return;
     }
     if (this.input.device !== 'gamepad') {
@@ -505,10 +591,11 @@ export class Game {
 
 /** What each level of a lab upgrade is worth. */
 const HEALTH_STEP = 15;
-const MEND_STEP = 0.25;
+const MEND_STEP = 0.2;
 /** Reinforcements appear at roof height, where there is a sky. */
 const DROP_HEIGHT = 15;
 const SETTLE_STEPS = 12;
+const CITY_REACH = 72;
 
 /** Locks and hooks are made to stop bullets, and do not mind being bumped into. */
 const armoured = (e: Entity): boolean => PROPS[e.type]?.armoured ?? false;

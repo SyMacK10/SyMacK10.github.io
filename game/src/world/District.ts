@@ -1,5 +1,5 @@
 import { draw, type Random } from '../core/random';
-import { PROPS, SCENERY, lookup, type BlockDef, type DistrictDef, type Theme } from '../data';
+import { PROPS, SCENERY, lookup, type BlockDef, type DistrictDef, type DistrictTheme } from '../data';
 import { propBounds } from '../entities/createProp';
 import type { Pack } from '../assets/Pack';
 import type { LevelDef } from './LevelDef';
@@ -37,7 +37,7 @@ interface Site {
 }
 
 /** What makes one kind of district look different from another. */
-const SHELLS: Record<Theme, { level: Partial<LevelDef>; dress: (site: Site) => void }> = {
+const SHELLS: Record<DistrictTheme, { level: Partial<LevelDef>; dress: (site: Site) => void }> = {
   street: { level: {}, dress: dressStreet },
   subway: {
     level: { showWalls: true, wallHeight: TUNNEL, ceiling: TUNNEL, roof: true, floor: 'platform', walls: 'tile' },

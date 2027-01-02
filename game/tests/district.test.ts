@@ -194,6 +194,27 @@ describe('a run', () => {
     expect(t.game.run!.warden).toBeNull();
   });
 
+  it('brings in the people behind a gate one by one, not all in the same frame', async () => {
+    const { game } = await createGame({ seed: 5 });
+    const current = game.run!;
+    const { list } = game.director;
+    current.breakLocks();
+    game.player.teleport(at(0, 0.95, current.gate!.z + 2));
+    const ahead = () => [...list].filter((e) => e.position.z > current.segment.startZ).length;
+    let before = 0;
+    let most = 0;
+    for (let i = 0; i < 60; i++) {
+      game.frame(1 / 60);
+      if (current.stage === 0) continue;
+      if (current.phase === 'pick') current.phase = 'play';
+      most = Math.max(most, ahead() - before);
+      before = ahead();
+    }
+    expect(current.stage).toBe(1);
+    expect(before).toBe(DISTRICT_1.waiting[1]);
+    expect(most).toBe(1);
+  });
+
   it('ends in capture at zero health, then starts over with a clean slate', async () => {
     const { game, device, run } = await createGame({ seed: 5 });
     const before = game.run!;

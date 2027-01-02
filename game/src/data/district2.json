@@ -3,13 +3,13 @@
   "theme": "subway",
   "arrival": "The track flashes red before a train. It hits everything on it, them included",
   "halfWidth": 17,
-  "active": [4, 11],
+  "active": [3, 8],
   "heatRate": 0.8,
   "trains": [{"x": -9.6, "way": 1, "first": 9, "every": 21}, {"x": 9.6, "way": -1, "first": 19, "every": 21}],
   "startLength": 12,
   "blockLength": 48,
   "blocksPerRun": 3,
-  "waiting": [4, 6, 7, 8],
+  "waiting": [3, 5, 6, 7],
   "blocks": [
     {
       "id": "platform",
