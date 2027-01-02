@@ -66,12 +66,12 @@ export class DebugPanel {
       for (const refresh of refreshers) refresh();
     });
     this.button('Spawn 20 enemies + 150 props', () => game.spawnStress(20, 150));
-    this.button('Break the gate locks', () => game.run?.breakLocks());
+    this.button('Break the gate locks', () => game.day?.breakLocks());
     this.button('Random modifier', () => {
       const left = MODIFIERS.filter((m) => !game.modifiers.list.includes(m));
       if (left.length > 0) game.modifiers.add(left[Math.floor(Math.random() * left.length)].id);
     });
-    this.button('Heat to 100', () => game.run?.heat.add(100));
+    this.button('Heat to 100', () => game.day?.heat.add(100));
     this.button('Next power tier', () => game.setTier(game.tier + 1));
     this.button('Skip to the next district', () => {
       const { run } = game;

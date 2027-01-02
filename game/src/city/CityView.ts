@@ -12,9 +12,10 @@ import { Halos } from './Halos';
 import { buildRail } from './rail';
 import { layGround } from './ground';
 import type { CityPlan } from './plan';
-import { SIGNAL_POSTS, signalLamps } from './posts';
+import { signalLamps, signalPosts, type SignalPost } from './posts';
 import type { Axis, Light } from './Signals';
 import { raiseWalls } from './skyline';
+import { Works } from './Works';
 
 /** Most lamps on moving things that are drawn at once. */
 const ROOM = 160;
@@ -28,11 +29,11 @@ const LENSES: [Light, number[], number[]][] = [
   ['green', [0.25, 1, 0.72], [0.012, 0.07, 0.045]],
 ];
 
-/** All lamps of all signals, in the order of `SIGNAL_POSTS`, then red, amber and green, then the two heads. */
-function lenses(): VertexData {
+/** All lamps of all signals, in the order of the posts, then red, amber and green, then the two heads. */
+function lenses(all: readonly SignalPost[]): VertexData {
   const positions: number[] = [];
   const indices: number[] = [];
-  for (const post of SIGNAL_POSTS) {
+  for (const post of all) {
     const [c, s] = [Math.cos(post.yaw), Math.sin(post.yaw)];
     for (const pair of signalLamps(post)) {
       for (const [x, y, z] of pair) {
@@ -61,7 +62,10 @@ export class CityView {
 
   readonly boards: Mesh;
   readonly halos: Halos;
+  /** The ways out, where there are any. */
+  readonly works: Works | null = null;
   private readonly lenses: Mesh;
+  private readonly signals: SignalPost[];
   private shown = '';
 
   constructor(
@@ -69,27 +73,34 @@ export class CityView {
     plan: CityPlan,
     readonly looks: CityLooks,
   ) {
-    this.ground = this.mesh('city-ground', layGround(), looks.ground);
+    const { grid } = plan;
+    this.signals = signalPosts(grid);
+    looks.follow(grid);
+    this.ground = this.mesh('city-ground', layGround(grid), looks.ground);
     this.ground.receiveShadows = true;
     for (const name of FACADE_NAMES) {
       const walls = raiseWalls(plan.towers, name);
       if (walls) this.towers.push(this.mesh(`facade-${name}`, walls, looks.facades[name]));
     }
-    const { trim, posts, boards, glows } = dressStreets(plan.towers, seeded(1893));
+    const { trim, posts, boards, glows } = dressStreets(grid, plan.towers, seeded(1893));
     this.towers.push(this.mesh('city-trim', trim.build(), looks.built));
-    for (const [name, shape] of [['rail', buildRail()], ['posts', posts]] as const) {
+    for (const [name, shape] of [['rail', buildRail(grid)], ['posts', posts]] as const) {
       const mesh = this.mesh(name, shape.build(), looks.built);
       mesh.receiveShadows = true;
       this.casters.push(mesh);
     }
     this.boards = this.mesh('boards', boards, looks.boards);
-    this.lenses = this.mesh('lenses', lenses(), looks.lenses);
+    this.lenses = this.mesh('lenses', lenses(this.signals), looks.lenses);
+    if (plan.ways) {
+      this.works = new Works(scene, looks);
+      this.casters.push(...this.works.casters);
+    }
     this.halos = new Halos(scene, glows, ROOM);
   }
 
   /** What shows in puddles. */
   get reflected(): AbstractMesh[] {
-    return [...this.towers, ...this.casters, this.boards, this.lenses, this.halos.mesh];
+    return [...this.towers, ...this.casters, this.boards, this.lenses, ...(this.works?.reflected.filter((m) => !this.works?.casters.includes(m as Mesh)) ?? []), this.halos.mesh];
   }
 
   /** Which lamp is lit for traffic along each street. */
@@ -99,7 +110,7 @@ export class CityView {
     this.shown = key;
     const colors = new Float32Array(this.lenses.getTotalVertices() * 4);
     let at = 0;
-    for (const { axis } of SIGNAL_POSTS) {
+    for (const { axis } of this.signals) {
       LENSES.forEach(([light, on, off]) => {
         const c = lit[axis] === light ? on : off;
         // Two heads with a disc each.
@@ -116,6 +127,7 @@ export class CityView {
 
   dispose(): void {
     this.halos.dispose();
+    this.works?.dispose();
     for (const m of [this.ground, this.boards, this.lenses, ...this.towers, ...this.casters]) m.dispose();
   }
 

@@ -7,7 +7,7 @@ import atlasUrl from './assets/atlas.png?url';
 import { benchmark, type Options } from './bench/benchmark';
 import { repeatably } from './bench/views';
 import { startAudio } from './audio/start';
-import { layOutCrossing } from './city/plan';
+import { layOutLoop } from './city/loop';
 import { Cast } from './assets/Cast';
 import { Pack, type PackManifest } from './assets/Pack';
 import manifest from './assets/pack.json';
@@ -160,7 +160,7 @@ async function main(): Promise<void> {
       menu.open('wait', (page) => page.title('Downtown', 'One moment.'));
       // Let the page show first.
       setTimeout(() => {
-        game.visit(layOutCrossing());
+        game.visit(layOutLoop());
         whenRehearsed = enter;
       }, 60);
     },
@@ -180,7 +180,7 @@ async function main(): Promise<void> {
       title();
     },
     giveUp: () => {
-      game.run?.giveUp();
+      game.day?.giveUp();
       play();
     },
     sure: (question, text, yes, act) =>

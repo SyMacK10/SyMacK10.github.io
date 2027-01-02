@@ -7,15 +7,16 @@ import type { Crowd } from './Crowd';
 import type { Glow } from './dressing';
 import type { CityPlan } from './plan';
 import type { CityView } from './CityView';
-import { SIGNAL_POSTS, signalLamps } from './posts';
+import { signalLamps, signalPosts } from './posts';
 import { Railway } from './Railway';
-import { Signals, type Light } from './Signals';
+import { Sight } from './Sight';
+import { Signals, type Axis, type Light } from './Signals';
 import { coat, Traffic, type Obstacle } from './Traffic';
 import { Vehicle } from './Vehicle';
-import { Walkers } from './Walkers';
+import { Walkers, type Walker } from './Walkers';
 
-/** Cars parked farther out than this are only looked at. */
-const TOUCHABLE = 43;
+/** Cars parked closer than this to where anyone's way ends are only looked at. */
+const EDGE = 3;
 /** Agents return this long after the last one fell. */
 const RESPITE = 14;
 const WAVE = ['agent', 'agent', 'riot', 'agent', 'drone', 'agent'];
@@ -33,10 +34,13 @@ export class CityLife {
   readonly walkers: Walkers;
   readonly railway: Railway;
   private readonly still: EntityView[] = [];
-  private readonly heads = SIGNAL_POSTS.map((post) => ({ axis: post.axis, lamps: signalLamps(post), way: [-Math.sin(post.yaw), 0, -Math.cos(post.yaw)] as Glow['way'] }));
+  private readonly heads: { axis: Axis; lamps: [number, number, number][][]; way: Glow['way'] }[];
   private readonly glows: Glow[] = [];
   private readonly stop: (() => void)[] = [];
   private respite = RESPITE;
+  private readonly sight: Sight | null;
+  /** The people in front of buildings. */
+  private readonly seen: Walker[] = [];
 
   constructor(
     private readonly game: Game,
@@ -44,15 +48,18 @@ export class CityLife {
     private readonly view: CityView,
     readonly crowd: Crowd,
   ) {
+    this.sight = plan.blocks ? new Sight(plan.blocks) : null;
     const random = seeded(1837);
-    this.walkers = new Walkers(this.signals, random);
-    this.traffic = new Traffic(game, this.signals, random);
-    this.railway = new Railway(game);
-    for (const [type, x, z, up] of plan.parked) {
+    const { grid } = plan;
+    const { minX, maxX, minZ, maxZ } = grid.play;
+    this.heads = signalPosts(grid).map((post) => ({ axis: post.axis, lamps: signalLamps(post), way: [-Math.sin(post.yaw), 0, -Math.cos(post.yaw)] }));
+    this.walkers = new Walkers(this.signals, random, grid);
+    this.traffic = new Traffic(game, this.signals, random, grid);
+    this.railway = new Railway(game, grid);
+    for (const [type, x, z, yaw] of plan.parked) {
       const color = coat(type, random);
       const at = new Vector3(x, 0, z);
-      const yaw = up ? 0 : Math.PI;
-      if (Math.abs(z) < TOUCHABLE) {
+      if (x > minX + EDGE && x < maxX - EDGE && z > minZ + EDGE && z < maxZ - EDGE) {
         game.entities.add(new Vehicle(game.physics, game.views, type, at, yaw, color, false));
         continue;
       }
@@ -89,6 +96,9 @@ export class CityLife {
     this.walkers.onRoad(inWay);
     this.traffic.update(dt, inWay);
     this.railway.update(dt);
+    this.view.works?.update(dt);
+    // Whoever comes is up to the day, where there is one.
+    if (this.plan.ways) return;
     this.respite = director.aliveCount > 0 ? RESPITE : this.respite - dt;
     if (this.respite > 0) return;
     this.respite = RESPITE;
@@ -98,19 +108,35 @@ export class CityLife {
     });
   }
 
+  /** Leaves out what stands behind a building, seen from the camera; with `all`, nothing. */
+  cover(all = false): void {
+    const { sight } = this;
+    if (!sight) return;
+    const { x, z } = this.game.camera.position;
+    const hidden = (p: { x: number; z: number }) => !all && sight.blocked(x, z, p.x, p.z);
+    for (const e of this.game.entities.all) if (e.kind === 'prop') e.view.covered = !e.held && hidden(e.view.mesh.position);
+    for (const view of this.still) view.covered = hidden(view.mesh.position);
+    this.seen.length = 0;
+    for (const w of this.walkers.all) if (!hidden(w)) this.seen.push(w);
+  }
+
   /** Before each picture. */
   show(): void {
-    const { glows } = this;
+    this.cover();
+    const { glows, sight } = this;
+    const eye = this.game.camera.position;
     glows.length = 0;
     const lit = { x: this.signals.state('x').light, z: this.signals.state('z').light };
     this.view.signal(lit);
     for (const { axis, lamps, way } of this.heads) {
+      if (sight?.blocked(eye.x, eye.z, lamps[0][0][0], lamps[0][0][2])) continue;
       for (const at of lamps[LAMPS.indexOf(lit[axis])]) glows.push({ at, way, color: SHINE[lit[axis]], size: 2.3, strength: 0.75 });
     }
     this.railway.shine(glows);
-    for (const { car } of this.traffic.drivers) car.shine(glows);
+    this.view.works?.shine(glows);
+    for (const { car } of this.traffic.drivers) if (!car.view.covered) car.shine(glows);
     this.view.light(glows);
-    this.crowd.update(this.walkers.all, this.game.camera.position);
+    this.crowd.update(sight ? this.seen : this.walkers.all, this.game.camera.position);
   }
 
   dispose(): void {

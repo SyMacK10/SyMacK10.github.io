@@ -5,7 +5,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { Engine } from '@babylonjs/core/Engines/engine';
 import type { Scene } from '@babylonjs/core/scene';
 import { MARK } from './mark';
-import { STREETS } from './streets';
+import { APART, STREETS } from './streets';
 
 const num = (v: number) => v.toFixed(3);
 
@@ -27,12 +27,14 @@ const SHAPE = `
   vec4 mid=texture2D(grainMap,p*.071+.13);
   vec4 wide=texture2D(grainMap,p*.0173+.57);
   float grain=fine.r;
+  // From the closest crossing.
+  vec2 q=p-vec2(${num(APART.x)},${num(APART.z)})*clamp(floor(p/vec2(${num(APART.x)},${num(APART.z)})+.5),vec2(0.),lastStreets);
   // Water runs to the curb, and stays wherever the ground has sunk.
-  vec2 edge=vec2(${num(STREETS.curbX)},${num(STREETS.curbZ)})-abs(p);
-  float gutter=max(step(${num(STREETS.curbZ)},abs(p.y))*smoothstep(1.5,0.,abs(edge.x)),step(${num(STREETS.curbX)},abs(p.x))*smoothstep(1.3,0.,abs(edge.y)));
+  vec2 edge=vec2(${num(STREETS.curbX)},${num(STREETS.curbZ)})-abs(q);
+  float gutter=max(step(${num(STREETS.curbZ)},abs(q.y))*smoothstep(1.5,0.,abs(edge.x)),step(${num(STREETS.curbX)},abs(q.x))*smoothstep(1.3,0.,abs(edge.y)));
   // Wheels have worn two tracks into every lane.
-  float lane=abs(fract(abs(p.x)/3.5)-.5)*3.5;
-  float track=smoothstep(.5,.0,abs(lane-.85))*step(${num(STREETS.curbZ)},abs(p.y))*(1.-walk);
+  float lane=abs(fract(abs(q.x)/3.5)-.5)*3.5;
+  float track=smoothstep(.5,.0,abs(lane-.85))*step(${num(STREETS.curbZ)},abs(q.y))*(1.-walk);
   float low=wide.g*.55+mid.g*.45+gutter*.16+track*.035-walk*.09;
   groundPool=smoothstep(.535,.6,low)*step(.5,normalW.y);
   float damp=smoothstep(.22,.52,low);
@@ -104,6 +106,8 @@ export interface MirrorMap {
 export class WetGround extends MaterialPluginBase {
   /** Grain that catches the light. */
   rough = true;
+  /** How many more avenues and side streets there are after the first. */
+  grid: readonly [number, number] = [0, 0];
   private mirrored = false;
 
   constructor(
@@ -134,12 +138,13 @@ export class WetGround extends MaterialPluginBase {
   }
 
   override getUniforms() {
-    return { ubo: [{ name: 'mirrorScale', size: 2, type: 'vec2' }], fragment: 'uniform vec2 mirrorScale;\n' };
+    return { ubo: [{ name: 'mirrorScale', size: 2, type: 'vec2' }, { name: 'lastStreets', size: 2, type: 'vec2' }], fragment: 'uniform vec2 mirrorScale;\nuniform vec2 lastStreets;\n' };
   }
 
   override bindForSubMesh(uniforms: UniformBuffer, _scene: Scene, engine: Engine): void {
     if (this.grain.texture) uniforms.setTexture('grainMap', this.grain.texture);
     uniforms.updateFloat2('mirrorScale', 1 / engine.getRenderWidth(), 1 / engine.getRenderHeight());
+    uniforms.updateFloat2('lastStreets', ...this.grid);
     if (this.mirror.texture) uniforms.setTexture('mirrorMap', this.mirror.texture);
   }
 

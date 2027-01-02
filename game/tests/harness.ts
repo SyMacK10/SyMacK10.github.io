@@ -85,7 +85,7 @@ export async function createGame({ populate = false, seed, room, cast, profile, 
   const device = new FakeDevice();
   const tuning = new Tuning();
   if (useCast && castPack) cast ??= new Cast(castPack, LOOKS);
-  const options = seed === undefined ? { pack, cast, room: { ...ROOM, ...room } } : { pack, cast, seed, profile, guided };
+  const options = seed === undefined ? { pack, cast, profile, room: { ...ROOM, ...room } } : { pack, cast, seed, profile, guided };
   const game = new Game(scene, havok, new InputManager([device]), tuning, options);
   if (populate || seed !== undefined) game.start();
   if (district) {

@@ -216,7 +216,7 @@ function averages(names, color, zones) {
 /** Fewer triangles, a new texture layout and the picture and zones to go with it. */
 async function shrink(name, def, glb, model, neck) {
   const { texture: size, zones: names } = def;
-  const fewer = await simplify(model, def.triangles, neck);
+  const fewer = await simplify(model, def.triangles, neck, def.head);
   const low = await unwrap(model, fewer, size);
   const { color, zones } = await paint(glb, model, low, size, (r, g, b, at) => names.indexOf(def.zoneOf(r, g, b, at)));
   bleed(color, zones, size, size / 128);

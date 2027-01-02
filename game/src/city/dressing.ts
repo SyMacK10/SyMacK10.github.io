@@ -1,9 +1,9 @@
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Random } from '../core/random';
 import { BUILT } from './models';
-import { kind, lampPosts, SHELTERS, SIGNAL_POSTS } from './posts';
-import { STREETS } from './streets';
-import { RAIL } from './rail';
+import { kind, lampPosts, SHELTERS, signalPosts } from './posts';
+import { crossings, ends, STREETS, type Grid } from './streets';
+import { legsAt, RAIL } from './rail';
 import { Shape } from './Shape';
 import { bladeCut, BLADE_COUNT, FRONT_COUNT, frontCut, posterCut, type Cut } from './signs';
 import { FACADES } from './facades';
@@ -59,7 +59,10 @@ export interface Dressing {
   glows: Glow[];
 }
 
-export function dressStreets(towers: readonly Tower[], random: Random): Dressing {
+export function dressStreets(grid: Grid, towers: readonly Tower[], random: Random): Dressing {
+  const all = crossings(grid);
+  /** Whether a wall at `v` that looks towards lower numbers, or higher ones, looks out on one of these streets. */
+  const faces = (lines: readonly number[], v: number, way: 1 | -1, half: number) => lines.some((at) => (v - at) * way > 0 && (v - at) * way < half + 1);
   const trim = new Shape();
   const posts = new Shape();
   const boards = new Boards();
@@ -90,13 +93,13 @@ export function dressStreets(towers: readonly Tower[], random: Random): Dressing
 
     // Shop fronts on whichever sides face a street.
     const sides: { from: number[]; right: number[]; length: number; faces: boolean }[] = [
-      { from: [x0, z0], right: [1, 0], length: x1 - x0, faces: z0 > 0 && z0 < S + 1 },
-      { from: [x1, z0], right: [0, 1], length: z1 - z0, faces: x1 < 0 && x1 > -A - 1 },
-      { from: [x1, z1], right: [-1, 0], length: x1 - x0, faces: z1 < 0 && z1 > -S - 1 },
-      { from: [x0, z1], right: [0, -1], length: z1 - z0, faces: x0 > 0 && x0 < A + 1 },
+      { from: [x0, z0], right: [1, 0], length: x1 - x0, faces: faces(grid.streets, z0, 1, S) },
+      { from: [x1, z0], right: [0, 1], length: z1 - z0, faces: t.square || faces(grid.avenues, x1, -1, A) },
+      { from: [x1, z1], right: [-1, 0], length: x1 - x0, faces: faces(grid.streets, z1, -1, S) },
+      { from: [x0, z1], right: [0, -1], length: z1 - z0, faces: faces(grid.avenues, x0, 1, A) },
     ];
-    for (const { from, right, length, faces } of sides) {
-      if (!faces) continue;
+    for (const { from, right, length, faces: seen } of sides) {
+      if (!seen || t.plain) continue;
       const bays = Math.max(1, Math.round(length / FACADES.shops.bay));
       const bay = length / bays;
       // Away from the wall, towards the street.
@@ -106,7 +109,8 @@ export function dressStreets(towers: readonly Tower[], random: Random): Dressing
         const [p, q] = [spot(a, y, near), spot(b, y + tall, far)];
         trim.box([Math.min(p[0], q[0]), p[1], Math.min(p[2], q[2])], [Math.max(p[0], q[0]), q[1], Math.max(p[2], q[2])]);
       };
-      const distance = Math.hypot(...[from[0] + (right[0] * length) / 2, from[1] + (right[1] * length) / 2]);
+      const [midX, midZ] = [from[0] + (right[0] * length) / 2, from[1] + (right[1] * length) / 2];
+      const distance = Math.min(...all.map(([x, z]) => Math.hypot(midX - x, midZ - z)));
       for (let i = 0; i < bays; ) {
         const wide = Math.min(bays - i, 1 + Math.floor(random() * 2.4));
         const [a, b] = [i * bay + 0.3, (i + wide) * bay - 0.3];
@@ -147,19 +151,17 @@ export function dressStreets(towers: readonly Tower[], random: Random): Dressing
     }
   }
 
-  for (const { x, z, yaw } of lampPosts(STREETS.reach)) {
+  for (const { x, z, yaw } of lampPosts(grid)) {
     posts.add(lampShape(), [x, curb, z], yaw);
-    const arm = Math.cos(yaw) * 2.35;
-    glows.push({ at: [x + arm, curb + 8.38, z], color: '#ffcf8c', size: 4.6, strength: 0.75 });
+    glows.push({ at: [x + Math.cos(yaw) * 2.35, curb + 8.38, z - Math.sin(yaw) * 2.35], color: '#ffcf8c', size: 4.6, strength: 0.75 });
   }
-  for (const { pos, yaw, axis } of SIGNAL_POSTS) posts.add(BUILT[kind(axis)](), pos, yaw);
+  for (const { pos, yaw, axis } of signalPosts(grid)) posts.add(BUILT[kind(axis)](), pos, yaw);
   // Small lamps under the railway.
-  for (let x = RAIL.first; x < STREETS.reach; x += RAIL.every) {
-    for (const s of [-1, 1]) {
-      posts.paint('#22282a', 'iron').block([s * x, RAIL.under - 0.1, 0], [0.2, 0.2, 1.1]);
-      posts.paint('#ffe2b4', 'glassware', 'lamp').block([s * x, RAIL.under - 0.22, 0], [0.16, 0.05, 0.9], 'Y');
-      glows.push({ at: [s * x, RAIL.under - 0.3, 0], color: '#ffd59a', size: 3.4, strength: 0.6 });
-    }
+  const { west, east } = ends(grid);
+  for (const x of legsAt(grid, west, east)) {
+    posts.paint('#22282a', 'iron').block([x, RAIL.under - 0.1, 0], [0.2, 0.2, 1.1]);
+    posts.paint('#ffe2b4', 'glassware', 'lamp').block([x, RAIL.under - 0.22, 0], [0.16, 0.05, 0.9], 'Y');
+    glows.push({ at: [x, RAIL.under - 0.3, 0], color: '#ffd59a', size: 3.4, strength: 0.6 });
   }
   // Shelters with a lit poster at their end.
   SHELTERS.forEach(([x, z], i) => {

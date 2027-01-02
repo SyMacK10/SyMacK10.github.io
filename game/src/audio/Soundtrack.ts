@@ -69,7 +69,7 @@ export class Soundtrack {
     events.on('warning', ({ point, memory }) => at('warning', point, memory ? 0.6 : 1, memory ? 0.7 : 1));
     events.on('gate', ({ point }) => {
       at('lock', point);
-      if (game.run?.gate?.locksLeft === 0) {
+      if (game.day?.locksLeft === 0) {
         own('gate');
         own('open');
       }
@@ -97,7 +97,7 @@ export class Soundtrack {
   /** Every frame, paused or not. */
   update(dt: number): void {
     const { game, music, mixer } = this;
-    const { run, player } = game;
+    const { day: run, player } = game;
     const { paused } = game;
     mixer.muffle(paused && run !== null && run.time > 0);
     this.follow();

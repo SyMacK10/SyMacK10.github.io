@@ -131,7 +131,7 @@ export class Effects {
   }
 
   update(dt: number): void {
-    if (this.game.paused || (this.game.run && this.game.run.phase !== 'play')) return;
+    if (this.game.paused || (this.game.day && this.game.day.phase !== 'play')) return;
     this.trails(dt);
     const { singularity } = this.game;
     for (const mesh of [this.core, this.orb]) {

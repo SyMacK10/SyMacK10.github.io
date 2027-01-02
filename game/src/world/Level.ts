@@ -150,7 +150,7 @@ export class Level {
     add(new Vector3(cx, top + 0.5, cz), new Vector3(w + 2, 1, d + 2), undefined, undefined, false);
 
     for (const box of def.boxes) {
-      const turn = Quaternion.RotationYawPitchRoll(box.yaw ?? 0, 0, 0);
+      const turn = Quaternion.RotationYawPitchRoll(box.yaw ?? 0, box.pitch ?? 0, 0);
       add(vec3(box.pos), vec3(box.size), box.color, turn, box.color !== '');
     }
 

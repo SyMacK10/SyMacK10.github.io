@@ -56,6 +56,8 @@ export class Rehearsal {
     beams.show(at, aside, 0.05, 'aim');
     fields.set(this, at, at.y, 1);
 
+    this.game.life?.cover(true);
+
     const hidden: Node[] = [...scene.transformNodes, ...scene.meshes.filter((m) => m.material)].filter((n) => !n.isEnabled(false));
     const ignored: AbstractMesh[] = scene.meshes.filter((m) => !m.alwaysSelectAsActiveMesh);
     for (const node of hidden) node.setEnabled(true);

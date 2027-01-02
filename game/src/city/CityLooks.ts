@@ -11,6 +11,7 @@ import { FacadeLook } from './FacadeLook';
 import { drawFacade, FACADE_NAMES, FACADES, type FacadeName } from './facades';
 import { grainTexture } from './ground';
 import { paintSigns, SHEET } from './signs';
+import type { Grid } from './streets';
 import { WetGround, type Grain, type MirrorMap } from './WetGround';
 
 /** How brightly rooms shine out into an overcast day. */
@@ -86,6 +87,11 @@ export class CityLooks {
   set rough(on: boolean) {
     this.wet.rough = on;
     this.wet.refresh();
+  }
+
+  /** Gutters and wheel tracks run along these streets. */
+  follow(grid: Grid): void {
+    this.wet.grid = [grid.avenues.length - 1, grid.streets.length - 1];
   }
 
   /** After the mirror came or went. */

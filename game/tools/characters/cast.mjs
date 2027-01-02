@@ -135,7 +135,7 @@ function passersby(ids) {
   return Object.fromEntries(
     Object.entries(ids).flatMap(([name, id]) => [
       [`walker-${name}`, { id, triangles: 2200, texture: 512, ...plain }],
-      [`far-walker-${name}`, { id, triangles: 600, texture: 256, ...plain }],
+      [`far-walker-${name}`, { id, triangles: 600, head: 150, texture: 256, ...plain }],
     ]),
   );
 }

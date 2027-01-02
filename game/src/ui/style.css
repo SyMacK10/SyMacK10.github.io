@@ -27,7 +27,7 @@ canvas {
   user-select: none;
 }
 /* Menus and scenes have the screen to themselves. */
-#hud:not([data-phase='play']) > :is(#reticle, #status, #slots, #top, #markers, #lock),
+#hud:not([data-phase='play']) > :is(#reticle, #status, #slots, #top, #markers, #lock, #map),
 #hud[data-menu='title'] > :not(#menu, #debug, #bench),
 #hud[data-menu='character'] > :not(#menu, #debug, #bench) {
   visibility: hidden;
@@ -456,6 +456,52 @@ canvas {
 }
 #slots > div[data-state='blocked'] i {
   background: rgb(226 72 61 / 0.55);
+}
+#map {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  width: clamp(120px, 14vw, 190px);
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgb(104 110 124 / 0.72);
+}
+#map svg {
+  display: block;
+}
+#map .block {
+  fill: rgb(22 24 30 / 0.86);
+}
+#map .rail {
+  stroke: #9fc0b4;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 3;
+}
+#map circle {
+  fill: #16181e;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+#map text {
+  fill: #fff;
+  font: 700 16px system-ui, sans-serif;
+  text-anchor: middle;
+}
+#map [data-known='dead'] circle {
+  fill: #3c2468;
+  stroke: #b690ff;
+}
+#map [data-known='dead'] text {
+  fill: #cdb3ff;
+}
+#map [data-known='right'] circle {
+  fill: #17563a;
+  stroke: #6fd08c;
+}
+#map .you {
+  fill: #ffd933;
+  stroke: #16181e;
+  stroke-width: 1.4;
 }
 #suppressed {
   position: absolute;

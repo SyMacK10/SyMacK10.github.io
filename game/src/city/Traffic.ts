@@ -1,8 +1,9 @@
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { pickWeighted, type Random } from '../core/random';
 import { Enemy } from '../entities/Enemy';
+import type { Entity } from '../entities/Entity';
 import type { Game } from '../Game';
-import { STREETS } from './streets';
+import { crossings, offLine, STREETS, type Grid } from './streets';
 import type { Axis, Signals } from './Signals';
 import { Vehicle } from './Vehicle';
 
@@ -11,8 +12,11 @@ interface Lane {
   way: 1 | -1;
   /** Where it runs: x on the avenue, z on the side street. */
   at: number;
-  /** Cars stop here on red, measured along the lane. */
-  stop: number;
+  /** Cars stop here on red, one line before each crossing, measured along the lane. */
+  stops: number[];
+  /** Where cars come into the picture and where they leave it. */
+  from: number;
+  to: number;
   /** Metres per second when nothing is in the way. */
   pace: number;
   /** Metres between cars as they come into the picture. */
@@ -37,14 +41,21 @@ export interface Obstacle {
 }
 
 /** Traffic keeps right. */
-const LANES: Lane[] = ([
-  [1, 1.85],
-  [1, 5.2],
-  [-1, -1.85],
-  [-1, -5.2],
-] as const)
-  .map(([way, at]): Lane => ({ axis: 'z', way, at, stop: -(STREETS.street + 1.2), pace: 12, gap: 34 }))
-  .concat(([[1, -2.95], [-1, 2.95]] as const).map(([way, at]): Lane => ({ axis: 'x', way, at, stop: -(STREETS.avenue + 1.2), pace: 10, gap: 44 })));
+const AVENUE = [[1, 1.85], [1, 5.2], [-1, -1.85], [-1, -5.2]] as const;
+const STREET = [[1, -2.95], [-1, 2.95]] as const;
+
+function lanes({ avenues, streets, closed, play, traffic, sparse }: Grid): Lane[] {
+  const lane = (axis: Axis, way: 1 | -1, at: number, across: readonly number[], clear: number, low: number, high: number, pace: number, gap: number): Lane => ({
+    axis, way, at, pace, gap: gap * sparse,
+    stops: across.map((c) => c * way - clear).sort((a, b) => a - b),
+    from: (way > 0 ? low : -high) - traffic,
+    to: (way > 0 ? high : -low) + traffic,
+  });
+  return [
+    ...avenues.flatMap((x) => AVENUE.map(([way, at]) => lane('z', way, x + at, streets, STREETS.street + 1.2, play.minZ, play.maxZ, 12, 34))),
+    ...streets.filter((z) => !closed.includes(z)).flatMap((z) => STREET.map(([way, at]) => lane('x', way, z + at, avenues, STREETS.avenue + 1.2, play.minX, play.maxX, 10, 44))),
+  ];
+}
 
 const KINDS = { sedan: 9, suv: 6, cab: 5, van: 2, citybus: 1 };
 const COLORS = ['#0d0e10', '#16181c', '#8f9498', '#c9cccd', '#e6e6e2', '#54585d', '#1b2a44', '#5d1216', '#2c3a34', '#6a5d4a', '#2f3b52'];
@@ -59,7 +70,6 @@ export function coat(type: string, random: Random): string {
   return colors[Math.floor(dice * colors.length)];
 }
 
-const REACH = STREETS.reach - 4;
 /** Gentlest and hardest braking, and how briskly they pull away. */
 const COMFORT = 3.2;
 const HARDEST = 8;
@@ -74,22 +84,38 @@ const PLAYER_DAMAGE = 38;
 /** Lighter than this is no reason to brake. */
 const HEAVY = 25;
 
+/** No car reaches farther to either side of its lane than this. */
+const WIDEST = 2;
+
+/** What matters to those in one lane: sorted out once, as there are many cars and far more things. */
+interface Road {
+  drivers: Driver[];
+  inWay: Obstacle[];
+  /** Light enough to be run over. */
+  loose: Entity[];
+}
+
 const turned = new Matrix();
 
 /** Everyone who drives: through the crossing when it is green, and round nothing and nobody. */
 export class Traffic {
   readonly drivers: Driver[] = [];
   private readonly lastSeen = new Map<Lane, number>();
+  private readonly lanes: Lane[];
 
   constructor(
     private readonly game: Game,
     private readonly signals: Signals,
     private readonly random: Random,
+    private readonly grid: Grid,
   ) {
-    for (const lane of LANES) {
-      for (let s = REACH - random() * 20; s > -REACH; s -= lane.gap * (0.6 + random() * 0.9)) {
+    this.lanes = lanes(grid);
+    const middles = crossings(grid);
+    for (const lane of this.lanes) {
+      const across = middles.map(([x, z]) => (lane.axis === 'z' ? z : x) * lane.way);
+      for (let s = lane.to - random() * 20; s > lane.from; s -= lane.gap * (0.6 + random() * 0.9)) {
         // Nobody starts the day in the middle of the crossing.
-        if (Math.abs(s) > 19) this.enter(lane, s);
+        if (offLine(across, s) > 19) this.enter(lane, s);
       }
       this.lastSeen.set(lane, lane.gap);
     }
@@ -102,24 +128,46 @@ export class Traffic {
       // Taken away, or wrecked: no longer part of traffic.
       if (d.car.disposed || !d.car.driven) drivers.splice(i, 1);
     }
-    const inWay = this.obstacles(others);
+    const roads = this.sort(this.obstacles(others));
     for (const d of drivers) {
+      const road = roads.get(d.lane) as Road;
       const v = d.car.speed;
-      const room = Math.max(0.1, this.room(d, inWay));
+      const room = Math.max(0.1, this.room(d, road));
       const wish = BUMPER + Math.max(0, v * HEADWAY + (v * v) / (2 * Math.sqrt(PULL * COMFORT)));
       const a = Math.max(-HARDEST, PULL * (1 - (v / d.pace) ** 4 - (wish / room) ** 2));
       d.car.braking = a < -0.6 || (v < 0.3 && a < 0.4);
       d.car.speed = Math.max(0, v + a * dt);
       d.s += d.car.speed * dt;
       d.car.drive(this.place(d.lane, d.s));
-      if (d.car.speed > 2) this.strike(d);
+      if (d.car.speed > 2) this.strike(d, road.loose);
     }
     for (let i = drivers.length - 1; i >= 0; i--) {
-      if (drivers[i].s < REACH) continue;
+      if (drivers[i].s < drivers[i].lane.to) continue;
       this.game.entities.remove(drivers[i].car);
       drivers.splice(i, 1);
     }
     this.refill();
+  }
+
+  private sort(inWay: readonly Obstacle[]): Map<Lane, Road> {
+    const loose: Entity[] = [];
+    for (const e of this.game.entities.all) if (!(e.mass > 400)) loose.push(e);
+    return new Map(
+      this.lanes.map((lane) => {
+        const z = lane.axis === 'z';
+        return [lane, {
+          drivers: this.drivers.filter((d) => d.lane === lane),
+          inWay: inWay.filter((o) => Math.abs((z ? o.x : o.z) - lane.at) < WIDEST + (z ? o.w : o.d)),
+          loose: loose.filter((e) => Math.abs((z ? e.position.x : e.position.z) - lane.at) < WIDEST + 0.5),
+        }];
+      }),
+    );
+  }
+
+  /** Metres from here to the next line that is no farther behind than `least`. */
+  private line({ stops }: Lane, nose: number, least: number): number {
+    for (const stop of stops) if (stop - nose > least) return stop - nose;
+    return Infinity;
   }
 
   private place({ axis, way, at }: Lane, s: number): Vector3 {
@@ -134,19 +182,19 @@ export class Traffic {
     const car = game.entities.add(new Vehicle(game.physics, game.views, type, this.place(lane, s), yaw, type === 'citybus' ? undefined : color));
     const pace = lane.pace * (0.86 + random() * 0.28) * (type === 'citybus' ? 0.8 : 1);
     // Nobody starts the day by running a red light.
-    const line = lane.stop - s - car.length / 2;
-    const held = line > 0 && this.signals.state(lane.axis).light !== 'green';
+    const line = this.line(lane, s + car.length / 2, 0);
+    const held = line < Infinity && this.signals.state(lane.axis).light !== 'green';
     car.speed = Math.min(pace * 0.9, held ? Math.sqrt(2 * COMFORT * line * 0.5) : Infinity);
     this.drivers.push({ car, lane, s, pace });
   }
 
   private refill(): void {
-    for (const lane of LANES) {
+    for (const lane of this.lanes) {
       let last = Infinity;
       for (const d of this.drivers) if (d.lane === lane) last = Math.min(last, d.s);
       const gap = this.lastSeen.get(lane) ?? lane.gap;
-      if (last + REACH < gap) continue;
-      this.enter(lane, -REACH);
+      if (last - lane.from < gap) continue;
+      this.enter(lane, lane.from);
       this.lastSeen.set(lane, lane.gap * (0.55 + this.random() * 1.1));
     }
   }
@@ -168,18 +216,18 @@ export class Traffic {
   }
 
   /** Metres to drive before something is in the way. */
-  private room(d: Driver, inWay: readonly Obstacle[]): number {
+  private room(d: Driver, { drivers, inWay }: Road): number {
     const { lane, car, s } = d;
     const nose = s + car.length / 2;
     let room = Infinity;
-    for (const o of this.drivers) {
-      if (o.lane !== lane || o.s <= s) continue;
+    for (const o of drivers) {
+      if (o.s <= s) continue;
       room = Math.min(room, o.s - o.car.length / 2 - nose + Math.max(0, o.car.speed ** 2 - 1) / (2 * HARDEST) + o.car.speed * 0.6);
     }
     const { light, left } = this.signals.state(lane.axis);
-    const line = lane.stop - nose;
+    const line = this.line(lane, nose, -1);
     // On amber, whoever can still stop does.
-    if (line > -1 && (light === 'red' || (light === 'amber' && (line > car.speed ** 2 / (2 * COMFORT) || line > car.speed * left)))) room = Math.min(room, line + BUMPER * 0.7);
+    if (line < Infinity && (light === 'red' || (light === 'amber' && (line > car.speed ** 2 / (2 * COMFORT) || line > car.speed * left)))) room = Math.min(room, line + BUMPER * 0.7);
     for (const o of inWay) {
       const [along, across, long, wide] = lane.axis === 'z' ? [o.z * lane.way, o.x, o.d, o.w] : [o.x * lane.way, o.z, o.w, o.d];
       if (along < s || along - nose > LOOK || Math.abs(across - lane.at) > car.width / 2 + wide + 0.15) continue;
@@ -188,7 +236,7 @@ export class Traffic {
     return room;
   }
 
-  private strike({ car, lane }: Driver): void {
+  private strike({ car, lane }: Driver, loose: readonly Entity[]): void {
     const { game } = this;
     const { player } = game;
     const at = car.position;
@@ -199,9 +247,10 @@ export class Traffic {
     const fling = (side: number, out: number, up: number, on: number) =>
       lane.axis === 'z' ? new Vector3(side * out, up, lane.way * on) : new Vector3(lane.way * on, up, side * out);
     const hard = Math.min(1, car.speed / 11);
-    if (Math.abs(at.x) > 60 || Math.abs(at.z) > 60) return;
-    for (const e of [...game.entities.all]) {
-      if (e === car || car.struck.has(e) || e.disposed || e.held || e.mass > 400) continue;
+    const { minX, maxX, minZ, maxZ } = this.grid.play;
+    if (at.x < minX - 14 || at.x > maxX + 14 || at.z < minZ - 14 || at.z > maxZ + 14) return;
+    for (const e of loose) {
+      if (e === car || car.struck.has(e) || e.disposed || e.held) continue;
       const side = near(e.position, 0.35);
       if (!side) continue;
       car.struck.add(e);

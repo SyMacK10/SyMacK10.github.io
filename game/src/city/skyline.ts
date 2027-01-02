@@ -13,6 +13,10 @@ export interface Tower {
   /** Height of the shops at its foot, or 0 for none. */
   shops: number;
   seed: number;
+  /** No signs and awnings: something else stands in front of it. */
+  plain?: boolean;
+  /** Its east side looks out on a square. */
+  square?: boolean;
 }
 
 /** Where streets run: half the distance between the walls on either side. */
@@ -23,15 +27,15 @@ export interface Streets {
   reach: number;
 }
 
-const SHOPS = 5;
-const STYLES: FacadeName[] = ['limestone', 'bronze', 'curtain', 'chicago', 'ribbon', 'gothic'];
+export const SHOPS = 5;
+export const STYLES: FacadeName[] = ['limestone', 'bronze', 'curtain', 'chicago', 'ribbon', 'gothic'];
 /** Heights a style comes in. */
-const TALL: Record<FacadeName, [number, number]> = {
+export const TALL: Record<FacadeName, [number, number]> = {
   limestone: [48, 92], bronze: [80, 150], curtain: [70, 155], chicago: [34, 62], ribbon: [44, 88], gothic: [60, 120], shops: [5, 5],
 };
 
 /** Steps back as it goes up, the way the old zoning rules wanted it. Glass towers go straight up. */
-function stack(style: FacadeName, height: number, width: number, random: Random): Tower['tiers'] {
+export function stack(style: FacadeName, height: number, width: number, random: Random): Tower['tiers'] {
   const { floor } = FACADES[style];
   const whole = (h: number) => SHOPS + Math.round((h - SHOPS) / floor) * floor;
   if (style === 'bronze' || style === 'curtain' || style === 'ribbon' || style === 'chicago') {

@@ -161,6 +161,7 @@ export class EntityView implements BodyView {
   private readonly base: Color3;
   private outline: OutlineState = 'none';
   private ghosted = false;
+  private behind = false;
 
   constructor(
     factory: ViewFactory,
@@ -197,6 +198,16 @@ export class EntityView implements BodyView {
     c.b = this.base.b + (tint.b * 2 - this.base.b) * amount;
   }
 
+  get covered(): boolean {
+    return this.behind;
+  }
+
+  set covered(covered: boolean) {
+    if (covered === this.behind) return;
+    this.behind = covered;
+    this.mesh.isVisible = !covered && !this.ghosted;
+  }
+
   setOutline(state: OutlineState): void {
     if (state === 'none' && this.outline === 'none') return;
     this.outline = state;
@@ -207,7 +218,7 @@ export class EntityView implements BodyView {
     const ghost = alpha < 0.995;
     if (!ghost && !this.ghosted) return;
     this.ghosted = ghost;
-    this.mesh.isVisible = !ghost;
+    this.mesh.isVisible = !ghost && !this.behind;
     this.archetype.showGhost(ghost ? this.mesh : null, alpha);
   }
 

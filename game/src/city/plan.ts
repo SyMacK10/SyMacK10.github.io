@@ -1,28 +1,35 @@
 import { seeded, type Random } from '../core/random';
 import type { LevelDef } from '../world/LevelDef';
-import { lampPosts, SHELTERS, SIGNAL_POSTS } from './posts';
+import type { Block } from './loop';
+import { lampPosts, SHELTERS, signalPosts } from './posts';
 import { railSolids } from './rail';
 import { raiseSkyline, type Tower } from './skyline';
-import { STREETS } from './streets';
+import { CROSSING, STREETS, type Grid } from './streets';
+import type { Way } from './ways';
 
 /** How far anyone can walk. */
 const HALF = 46;
 /** Higher than anyone can fly. */
-const CEILING = 42;
+export const CEILING = 42;
 
 export interface CityPlan {
+  grid: Grid;
   towers: Tower[];
+  /** What nobody can see through, where things behind it are to be left out of the picture. */
+  blocks?: readonly Block[];
+  /** Ways that may lead out. Without them this is only a place to look at. */
+  ways?: readonly Way[];
   /** Agents on guard, and where more of them drop in: x and z. */
   guards: [string, number, number][];
   drops: [number, number][];
-  /** Cars at the curb: kind, x, z and whether they point down the avenue. */
-  parked: [string, number, number, boolean][];
+  /** Cars at the curb: kind, x, z and which way they point. */
+  parked: [string, number, number, number][];
 }
 
 const { avenue: A, street: S } = STREETS;
 
 /** The four everyone sees first. */
-const CORNERS: Tower[] = [
+export const CORNERS: Tower[] = [
   // Left and ahead: old limestone, stepping back.
   { plot: [-A - 26, S, -A, S + 31.2], style: 'limestone', tiers: [{ top: 42, inset: 0 }, { top: 68, inset: 2.6 }, { top: 90, inset: 5.2 }], shops: 5, seed: 11 },
   // Right and ahead: black steel, straight up.
@@ -44,14 +51,14 @@ export function layOutCrossing(): LevelDef & { city: CityPlan } {
       boxes.push(block((sx * (STREETS.curbX + HALF)) / 2, (sz * (STREETS.curbZ + HALF)) / 2, HALF - STREETS.curbX, HALF - STREETS.curbZ, STREETS.curb));
     }
   }
-  boxes.push(...railSolids(HALF));
+  boxes.push(...railSolids(CROSSING));
   const posts: LevelDef['posts'] = [];
   const post = (x: number, z: number, width: number, top: number) => {
     boxes.push({ pos: [x, top / 2, z], size: [width, top, width], color: '' });
     posts.push({ x, z, bottom: STREETS.curb, top });
   };
-  for (const { x, z } of lampPosts(HALF)) post(x, z, 0.24, 8);
-  for (const { pos: [x, , z], axis } of SIGNAL_POSTS) post(x, z, 0.26, axis === 'z' ? 6.3 : 5.1);
+  for (const { x, z } of lampPosts(CROSSING, true)) post(x, z, 0.24, 8);
+  for (const { pos: [x, , z], axis } of signalPosts(CROSSING)) post(x, z, 0.26, axis === 'z' ? 6.3 : 5.1);
   for (const [x, z] of SHELTERS) {
     boxes.push({ pos: [x, STREETS.curb + 2.5, z], size: [1.7, 0.1, 4.6], color: '' });
     for (const s of [-1, 1]) boxes.push({ pos: [x, STREETS.curb + 1.25, z + s * 2.3], size: [1.4, 2.5, 0.16], color: '' });
@@ -72,6 +79,7 @@ export function layOutCrossing(): LevelDef & { city: CityPlan } {
     posts,
     paint: [],
     city: {
+      grid: CROSSING,
       towers,
       guards: [['agent', -4, 16], ['agent', 5, 20], ['agent', 11.8, 15], ['agent', -12, 24], ['riot', 1, 28], ['drone', -2, 34]],
       drops: [[-6, 18], [6, 26], [-20, 1], [20, -1], [0, 33], [-4, -38]],
@@ -84,10 +92,11 @@ export function layOutCrossing(): LevelDef & { city: CityPlan } {
 function furniture(random: Random): LevelDef['props'] {
   const out: LevelDef['props'] = [];
   const { curb, curbX, curbZ } = STREETS;
+  const inWay = [...lampPosts(CROSSING, true), ...signalPosts(CROSSING).map(({ pos: [x, , z] }) => ({ x, z }))];
   for (const side of [-1, 1]) {
     for (let z = -43; z < 44; z += 3.4 + random() * 4) {
       const x = side * (curbX + 0.62);
-      const taken = [...lampPosts(HALF), ...SIGNAL_POSTS.map(({ pos: [px, , pz] }) => ({ x: px, z: pz }))].some((p) => Math.hypot(p.x - x, p.z - z) < 1.3);
+      const taken = inWay.some((p) => Math.hypot(p.x - x, p.z - z) < 1.3);
       if (taken || Math.abs(z) < S + 0.5 || SHELTERS.some(([sx, sz]) => sx * side > 0 && Math.abs(sz - z) < 3.6)) continue;
       const roll = random();
       const yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -110,7 +119,7 @@ function parked(random: Random): CityPlan['parked'] {
       // Not at the bus stop, and not within reach of the crossing.
       for (let z = S + 9; z < 120; z += 6.1 + (random() < 0.3 ? 6 : 0) + random() * 0.5) {
         if (SHELTERS.some(([x, at]) => x * side > 0 && Math.abs(at - along * z) < 8)) continue;
-        out.push([kinds[Math.floor(random() * kinds.length)], side * 7.88, along * z, side > 0]);
+        out.push([kinds[Math.floor(random() * kinds.length)], side * 7.88, along * z, side > 0 ? 0 : Math.PI]);
       }
     }
   }

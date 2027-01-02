@@ -46,7 +46,7 @@ export class Coach {
     });
     events.on('singularity', () => this.seen.add('singularity'));
 
-    const run = () => game.run;
+    const run = () => game.day;
     const walking = () => run()?.phase === 'prologue';
     const fighting = () => run()?.phase === 'play' && !run()?.settled;
     const knows = (id: HintId) => game.profile.knows(key(id));
@@ -56,7 +56,7 @@ export class Coach {
       { id: 'grab', when: () => fighting() && !grab.held, done: () => this.seen.has('grab'), point: () => this.nearest() },
       { id: 'throw', when: () => fighting() && grab.held !== null, done: () => this.seen.has('throw') },
       { id: 'dodge', when: () => fighting() && player.health < player.maxHealth * 0.9, done: () => this.seen.has('dodge'), most: 12 },
-      { id: 'locks', when: () => fighting() && knows('throw') && (run()?.gate?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
+      { id: 'locks', when: () => fighting() && knows('throw') && (run()?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
       { id: 'burst', when: () => fighting() && game.tier >= 2, done: () => this.seen.has('shove') || game.burst.active, most: 14 },
       { id: 'hover', when: () => fighting() && game.tier >= 3, done: () => player.hover !== null, most: 14 },
       { id: 'singularity', when: () => fighting() && game.tier >= 4, done: () => this.seen.has('singularity'), most: 14 },
@@ -65,7 +65,7 @@ export class Coach {
       { id: 'heavy', when: () => fighting() && grab.target?.weight !== undefined && !grab.canLift(grab.target) && !grab.held },
       { id: 'people', when: () => fighting() && knows('locks') && grab.target?.kind === 'enemy', done: () => this.seen.has('people'), most: READ },
       { id: 'heat', when: () => fighting() && (run()?.heat.value ?? 0) > WARM },
-      { id: 'lock', when: () => fighting() && (run()?.stage ?? 0) > 0, done: () => game.lockOn.target !== null, most: 10 },
+      { id: 'lock', when: () => fighting() && (game.run?.stage ?? 0) > 0, done: () => game.lockOn.target !== null, most: 10 },
     ];
   }
 

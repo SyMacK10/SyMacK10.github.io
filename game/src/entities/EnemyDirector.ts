@@ -32,6 +32,8 @@ export class EnemyDirector implements EnemyContext {
   barriers: () => readonly OrientedBox[] = () => [];
   /** Reinforcements appear this far up: at the roofs, or just under the ceiling. */
   dropHeight = 15;
+  /** In a large place, only what is this near the player matters for finding the way. */
+  reach = Infinity;
   private readonly enemies = new Set<Enemy>();
   private pathTimer = 0;
   private shotTimer = 0;
@@ -106,10 +108,10 @@ export class EnemyDirector implements EnemyContext {
       this.pathTimer = PATH_INTERVAL;
       const boxes = [...this.barriers()];
       for (const e of this.entities.all) {
-        if (e.kind === 'prop' && !e.held && e.mass > OBSTACLE_WEIGHT) boxes.push(e.getBox());
+        if (e.kind === 'prop' && !e.held && e.mass > OBSTACLE_WEIGHT && Vector3.DistanceSquared(e.position, this.player.position) < this.reach * this.reach) boxes.push(e.getBox());
       }
       this.flow.setObstacles(boxes, AGENT_RADIUS);
-      this.flow.compute(this.player.position);
+      this.flow.compute(this.player.position, this.reach * 1.5);
     }
     for (const enemy of [...this.enemies]) {
       enemy.think(dt, this);

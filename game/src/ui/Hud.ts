@@ -2,11 +2,11 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { clamp, clamp01 } from '../core/math';
 import { POWERS } from '../data';
 import { Boss } from '../entities/Boss';
-import type { Entity } from '../entities/Entity';
 import { PULLS } from '../abilities/TearLoose';
 import type { Game } from '../Game';
 import { KEY_NAMES, SLOT_LABELS } from '../input/bindings';
 import { hintText } from '../run/Coach';
+import { CityMap } from './CityMap';
 import { RunScreens } from './RunScreens';
 import { el, setText } from './dom';
 
@@ -16,6 +16,7 @@ const EDGE = 46;
 /** Reticle, bars, objective, hints and markers. Reads game state; never changes it. */
 export class Hud {
   private readonly screens: RunScreens;
+  private readonly map: CityMap;
   private readonly reticle: HTMLDivElement;
   private readonly healthFill: HTMLDivElement;
   private readonly heat: HTMLDivElement;
@@ -91,6 +92,7 @@ export class Hud {
     this.bannerTitle = el('div', 'banner-title', this.banner);
     this.bannerText = el('div', 'banner-text', this.banner);
 
+    this.map = new CityMap(root, game);
     this.fps = el('div', 'fps', root);
     this.screens = new RunScreens(root, game);
     this.hint = el('div', 'hint', root);
@@ -133,6 +135,7 @@ export class Hud {
       this.wipe.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
     }
     this.updateRun(dt);
+    this.map.update();
     this.updateMarkers();
 
     this.fpsTimer -= dt;
@@ -143,13 +146,13 @@ export class Hud {
       if (fps !== null) this.fps.textContent = `${Math.round(fps)} FPS · ${game.entities.all.size} bodies`;
     }
 
-    this.root.dataset.phase = game.run?.phase ?? 'play';
+    this.root.dataset.phase = game.day?.phase ?? 'play';
     this.screens.update();
     this.updateHint();
   }
 
   private updateHint(): void {
-    const { coach, input, lockOn, run } = this.game;
+    const { coach, input, lockOn, day: run } = this.game;
     const hint = run?.settled || (run && run.phase !== 'play' && run.phase !== 'prologue') ? null : (coach?.hint ?? null);
     this.hint.hidden = hint === null;
     if (hint) setText(this.hint, hintText(hint, KEY_NAMES[input.device]));
@@ -163,7 +166,7 @@ export class Hud {
   }
 
   private updateRun(dt: number): void {
-    const { run, modifiers } = this.game;
+    const { day: run, modifiers } = this.game;
     this.heat.hidden = this.objective.hidden = !run;
     this.boss.hidden = !run?.boss || run.boss.disposed;
     if (!run) return;
@@ -186,7 +189,7 @@ export class Hud {
 
     if (run.banner.id !== this.lastBanner) {
       this.lastBanner = run.banner.id;
-      this.bannerTimer = BANNER_TIME;
+      this.bannerTimer = run.banner.seconds ?? BANNER_TIME;
       this.bannerTitle.textContent = run.banner.title;
       this.bannerText.textContent = run.banner.text;
     }
@@ -197,13 +200,8 @@ export class Hud {
 
   /** Rings on the locks, kept on screen when a lock is out of view; and on the way out once it is open. */
   private updateMarkers(): void {
-    const { run } = this.game;
-    const spots: Vector3[] = [];
-    if (run && run.phase === 'play' && !run.outcome && run.gate) {
-      const locks = run.gate.locks.filter((l: Entity) => l.alive);
-      for (const lock of locks) spots.push(lock.position);
-      if (locks.length === 0) spots.push(new Vector3(0, 2.4, run.gate.z));
-    }
+    const { day } = this.game;
+    const spots = day?.phase === 'play' ? day.marks : [];
     while (this.markers.length < spots.length) {
       const node = document.createElement('div');
       this.markerRoot.append(node);
@@ -212,7 +210,7 @@ export class Hud {
     this.markers.forEach((node, i) => {
       const spot = spots[i];
       node.hidden = !spot;
-      if (spot) this.placeMarker(node, spot, run?.gate?.locksLeft === 0);
+      if (spot) this.placeMarker(node, spot.at, spot.exit);
     });
   }
 

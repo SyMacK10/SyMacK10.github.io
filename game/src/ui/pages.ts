@@ -28,7 +28,7 @@ export function titlePage(page: Page, game: Game, act: Actions): void {
   const { profile } = game;
   page.button(profile.runs > 0 ? 'Wake up' : 'Begin', act.play, true);
   if (act.character) page.button('Character', act.character);
-  page.button('Downtown preview', act.downtown);
+  page.button('Downtown', act.downtown);
   page.button('Settings', act.settings);
   page.button('Credits', act.credits);
   const days = profile.runs === 1 ? '1 day' : `${profile.runs} days`;
@@ -41,7 +41,7 @@ export function pausePage(page: Page, game: Game, act: Actions): void {
   page.button('Resume', act.play, true);
   if (act.character) page.button('Character', act.character);
   page.button('Settings', act.settings);
-  if (game.run && !game.run.outcome && game.run.phase !== 'prologue') {
+  if (game.day && !game.day.outcome && game.day.phase !== 'prologue') {
     page.button('Give up this day', () =>
       act.sure('Give up?', 'The day ends here. You keep the fragments you have gathered.', 'Give up', act.giveUp),
     );

@@ -1,7 +1,7 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { seeded } from '../core/random';
-import { STREETS } from './streets';
+import { crossings, ends, STREETS, type Grid } from './streets';
 
 /** What a piece of ground is, for the shader: kept where a colour's transparency would be. */
 const KIND = { road: 0, paint: 0.5, walk: 1 };
@@ -18,9 +18,10 @@ const IRON = '#2c2c2e';
 const LIFT = 0.008;
 
 /** Roads, pavements and everything painted on them. */
-export function layGround(): VertexData {
+export function layGround(grid: Grid): VertexData {
   const out = { positions: [] as number[], normals: [] as number[], colors: [] as number[], indices: [] as number[] };
-  const { curbX, curbZ, curb, avenue, street, reach } = STREETS;
+  const { curbX, curbZ, curb, avenue, street } = STREETS;
+  const { avenues, streets } = grid;
 
   const piece = (corners: number[][], normal: number[], hex: string, kind: Kind) => {
     const start = out.positions.length / 3;
@@ -37,52 +38,79 @@ export function layGround(): VertexData {
   const around = (x: number, z: number, r: number, hex: string, y = LIFT * 1.5) =>
     piece(Array.from({ length: 16 }, (_, i) => [x + Math.sin((i / 8) * Math.PI) * r, y, z + Math.cos((i / 8) * Math.PI) * r]), [0, 1, 0], hex, 'paint');
 
-  const far = reach + 15;
-  flat(-far, -far, far, far, 0, ASPHALT, 'road');
+  const beyond = 15;
+  const end = ends(grid);
+  const [west, east, south, north] = [end.west - beyond, end.east + beyond, end.south - beyond, end.north + beyond];
+  flat(west, south, east, north, 0, ASPHALT, 'road');
 
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const [x0, x1] = [Math.min(sx * curbX, sx * far), Math.max(sx * curbX, sx * far)];
-      const [z0, z1] = [Math.min(sz * curbZ, sz * far), Math.max(sz * curbZ, sz * far)];
+  // Pavement between the streets, from curb to curb.
+  const e = 0.18;
+  for (let i = 0; i <= avenues.length; i++) {
+    for (let k = 0; k <= streets.length; k++) {
+      const [x0, x1] = [i > 0 ? avenues[i - 1] + curbX : west, i < avenues.length ? avenues[i] - curbX : east];
+      const [z0, z1] = [k > 0 ? streets[k - 1] + curbZ : south, k < streets.length ? streets[k] - curbZ : north];
       flat(x0, z0, x1, z1, curb, WALK, 'walk');
       // A granite edge, and its side.
-      const e = 0.18;
-      flat(Math.min(sx * curbX, sx * (curbX + e)), z0, Math.max(sx * curbX, sx * (curbX + e)), z1, curb + 0.004, CURB, 'walk');
-      flat(x0, Math.min(sz * curbZ, sz * (curbZ + e)), x1, Math.max(sz * curbZ, sz * (curbZ + e)), curb + 0.004, CURB, 'walk');
-      const side = [[sx * curbX, 0, sx > 0 ? z1 : z0], [sx * curbX, curb, sx > 0 ? z1 : z0], [sx * curbX, curb, sx > 0 ? z0 : z1], [sx * curbX, 0, sx > 0 ? z0 : z1]];
-      piece(side, [-sx, 0, 0], CURB, 'walk');
-      const front = [[sz > 0 ? x0 : x1, 0, sz * curbZ], [sz > 0 ? x0 : x1, curb, sz * curbZ], [sz > 0 ? x1 : x0, curb, sz * curbZ], [sz > 0 ? x1 : x0, 0, sz * curbZ]];
-      piece(front, [0, 0, -sz], CURB, 'walk');
+      for (const [there, x, s] of [[i > 0, x0, 1], [i < avenues.length, x1, -1]] as const) {
+        if (!there) continue;
+        flat(Math.min(x, x + s * e), z0, Math.max(x, x + s * e), z1, curb + 0.004, CURB, 'walk');
+        const [a, b] = s > 0 ? [z1, z0] : [z0, z1];
+        piece([[x, 0, a], [x, curb, a], [x, curb, b], [x, 0, b]], [-s, 0, 0], CURB, 'walk');
+      }
+      for (const [there, z, s] of [[k > 0, z0, 1], [k < streets.length, z1, -1]] as const) {
+        if (!there) continue;
+        flat(x0, Math.min(z, z + s * e), x1, Math.max(z, z + s * e), curb + 0.004, CURB, 'walk');
+        const [a, b] = s > 0 ? [x0, x1] : [x1, x0];
+        piece([[a, 0, z], [a, curb, z], [b, curb, z], [b, 0, z]], [0, 0, -s], CURB, 'walk');
+      }
     }
   }
 
   const mark = (x0: number, z0: number, x1: number, z1: number, hex = WHITE) =>
     flat(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), LIFT, hex, 'paint');
   const [stopZ, stopX] = [street + 0.9, avenue + 0.9];
-  for (const s of [-1, 1]) {
-    // The avenue: two lanes each way and one to park in.
-    for (const x of [-0.16, 0.16]) mark(x - 0.06, s * stopZ, x + 0.06, s * far, YELLOW);
-    for (const x of [-3.5, 3.5]) for (let z = stopZ + 1.5; z < far; z += 9) mark(x - 0.06, s * z, x + 0.06, s * (z + 3));
-    for (const x of [-6.9, 6.9]) mark(x - 0.05, s * (stopZ + 9), x + 0.05, s * far);
-    mark(s * 0.4, -s * stopZ, s * 6.9, -s * (stopZ + 0.45));
-    // The side street: one lane each way.
-    for (const z of [-0.14, 0.14]) mark(s * stopX, z - 0.05, s * far, z + 0.05, YELLOW);
-    mark(-s * stopX, -s * 0.35, -s * (stopX + 0.45), -s * (curbZ - 1.3));
-    // Zebra crossings on all four sides.
-    for (let x = -curbX + 0.55; x < curbX; x += 1.12) mark(x, s * (curbZ + 0.9), x + 0.5, s * (street - 0.5));
-    for (let z = -curbZ + 0.5; z < curbZ - 0.3; z += 1.1) mark(s * (curbX + 0.9), z, s * (avenue - 0.6), z + 0.5);
-  }
+  /** From one crossing to the next, and from the last one on for as long as there is road. */
+  const stretch = (lines: readonly number[], i: number, way: number, stop: number, low: number, high: number): number => {
+    const next = lines[i + way];
+    return next === undefined ? (way > 0 ? high : low) : next - way * stop;
+  };
+  avenues.forEach((ax, i) => {
+    streets.forEach((sz, k) => {
+      for (const s of [-1, 1]) {
+        const upTo = stretch(streets, k, s, stopZ, south, north);
+        const long = Math.abs(upTo - sz);
+        const first = k + s >= 0 && k + s < streets.length;
+        // Between two crossings each does its own half of what runs all the way.
+        const half = first ? long / 2 + stopZ / 2 : long;
+        // The avenue: two lanes each way and one to park in.
+        for (const x of [-0.16, 0.16]) mark(ax + x - 0.06, sz + s * stopZ, ax + x + 0.06, sz + s * half, YELLOW);
+        for (const x of [-3.5, 3.5]) for (let z = stopZ + 1.5; z < half; z += 9) mark(ax + x - 0.06, sz + s * z, ax + x + 0.06, sz + s * (z + 3));
+        for (const x of [-6.9, 6.9]) mark(ax + x - 0.05, sz + s * (stopZ + 9), ax + x + 0.05, sz + s * (first ? half : long));
+        mark(ax + s * 0.4, sz - s * stopZ, ax + s * 6.9, sz - s * (stopZ + 0.45));
+        // The side street: one lane each way.
+        const along = Math.abs(stretch(avenues, i, s, stopX, west, east) - ax);
+        const across = i + s >= 0 && i + s < avenues.length ? along / 2 + stopX / 2 : along;
+        for (const z of [-0.14, 0.14]) mark(ax + s * stopX, sz + z - 0.05, ax + s * across, sz + z + 0.05, YELLOW);
+        mark(ax - s * stopX, sz - s * 0.35, ax - s * (stopX + 0.45), sz - s * (curbZ - 1.3));
+        // Zebra crossings on all four sides.
+        for (let x = -curbX + 0.55; x < curbX; x += 1.12) mark(ax + x, sz + s * (curbZ + 0.9), ax + x + 0.5, sz + s * (street - 0.5));
+        for (let z = -curbZ + 0.5; z < curbZ - 0.3; z += 1.1) mark(ax + s * (curbX + 0.9), sz + z, ax + s * (avenue - 0.6), sz + z + 0.5);
+      }
+    });
+  });
 
   const random = seeded(12);
-  for (let i = 0; i < 46; i++) {
+  const all = crossings(grid);
+  for (let i = 0; i < 46 * all.length; i++) {
+    const [ax, sz] = all[i % all.length];
     const along = (random() - 0.5) * 150;
     const across = (random() - 0.5) * 2;
     const long = 1.5 + random() * 7;
     const wide = 0.9 + random() * 1.6;
-    if (i % 3) flat(across * 7 - wide / 2, along, across * 7 + wide / 2, along + long, LIFT * 0.5, PATCH, 'road');
-    else flat(along, across * 4 - wide / 2, along + long, across * 4 + wide / 2, LIFT * 0.5, PATCH, 'road');
+    if (i % 3) flat(ax + across * 7 - wide / 2, sz + along, ax + across * 7 + wide / 2, sz + along + long, LIFT * 0.5, PATCH, 'road');
+    else flat(ax + along, sz + across * 4 - wide / 2, ax + along + long, sz + across * 4 + wide / 2, LIFT * 0.5, PATCH, 'road');
   }
-  for (const [x, z] of [[1.8, -20], [-5.2, -14], [5.3, 3.1], [-1.9, 17], [5.1, 29], [-5.3, 41], [-20, 2.4], [26, -2.7], [2, -43], [-5, -52], [1.8, 64]]) around(x, z, 0.36, IRON);
+  for (const [ax, sz] of all) for (const [x, z] of [[1.8, -20], [-5.2, -14], [5.3, 3.1], [-1.9, 17], [5.1, 29], [-5.3, 41], [-20, 2.4], [26, -2.7], [2, -43], [-5, -52], [1.8, 64]]) around(ax + x, sz + z, 0.36, IRON);
 
   const data = new VertexData();
   data.positions = Float32Array.from(out.positions);

@@ -85,3 +85,23 @@ describe.skipIf(!castPack)('the fetched people', () => {
     for (const clip of Object.keys(packManifest.clips).filter((c) => c !== 'cheer')) expect(people.hasClip(clip), clip).toBe(true);
   });
 });
+
+describe.skipIf(!castPack)('people in the street', () => {
+  it.each(['layla', 'daniel', 'earl', 'boleslaw', 'dario', 'valeria'])('%s keeps their head when far away', (name) => {
+    const cast = new Cast(castPack!, LOOKS);
+    const head = (model: string) => {
+      const { positions, indices } = cast.geometry(model);
+      const at = (i: number) => positions![indices![i] * 3 + 1];
+      let [count, top] = [0, 0];
+      for (let i = 0; i < indices!.length; i += 3) {
+        if ((at(i) + at(i + 1) + at(i + 2)) / 3 < 1.55) continue;
+        count++;
+        top = Math.max(top, at(i), at(i + 1), at(i + 2));
+      }
+      return { count, top };
+    };
+    const far = head(`far-walker-${name}`);
+    expect(far.count).toBeGreaterThan(40);
+    expect(far.top).toBeCloseTo(head(`walker-${name}`).top, 1);
+  });
+});

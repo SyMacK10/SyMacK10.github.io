@@ -209,6 +209,7 @@ export function setupRendering(game: Game, atlasUrl: string): Rendering {
   game.onLevel = (level) => {
     applyWeather(WEATHER[game.theme]);
     level.city?.looks.paint();
+    level.city?.works?.paint();
     mirror.show(level.city?.looks ?? null);
     // The city is longer than any district.
     game.camera.camera.maxZ = level.city ? CITY_SIGHT : sight;

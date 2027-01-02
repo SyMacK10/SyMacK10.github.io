@@ -6,7 +6,7 @@ import { layOutCrossing } from '../src/city/plan';
 import { RAIL } from '../src/city/rail';
 import { CYCLE, Signals } from '../src/city/Signals';
 import { BLADE_COUNT, bladeCut, FRONT_COUNT, frontCut, posterCut } from '../src/city/signs';
-import { STREETS } from '../src/city/streets';
+import { CROSSING, STREETS } from '../src/city/streets';
 import { Vehicle } from '../src/city/Vehicle';
 import { Walkers } from '../src/city/Walkers';
 import { seeded } from '../src/core/random';
@@ -110,7 +110,7 @@ describe('people in the street', () => {
   const far = new Vector3(0, 30, 0);
   it('step into the road only when they may, unless they run for their lives', () => {
     const signals = new Signals();
-    const walkers = new Walkers(signals, seeded(4));
+    const walkers = new Walkers(signals, seeded(4), CROSSING);
     const road = { z: STREETS.curbZ, x: STREETS.curbX };
     for (let t = 0; t < 120; t += DT) {
       const before = walkers.all.map((w) => Math.abs(w.s) < road[w.axis]);
@@ -123,7 +123,7 @@ describe('people in the street', () => {
   });
 
   it('run away from trouble, and calm down again', () => {
-    const walkers = new Walkers(new Signals(), seeded(4));
+    const walkers = new Walkers(new Signals(), seeded(4), CROSSING);
     const point = new Vector3(12, 1, 20);
     const near = walkers.all.filter((w) => w.axis === 'z' && Math.hypot(w.x - 12, w.z - 20) < 20);
     expect(near.length).toBeGreaterThan(2);
@@ -139,7 +139,7 @@ describe('people in the street', () => {
   });
 
   it('step aside for the player', () => {
-    const walkers = new Walkers(new Signals(), seeded(4));
+    const walkers = new Walkers(new Signals(), seeded(4), CROSSING);
     const w = walkers.all.find((o) => o.axis === 'z' && o.s * o.way < 0 && Math.abs(o.s) > 20) as (typeof walkers.all)[number];
     const inWay = new Vector3(w.x, 0.95, w.z + w.way * 3);
     let closest = Infinity;
@@ -178,7 +178,7 @@ describe('downtown', () => {
       for (const d of traffic.drivers) {
         const nose = d.s + d.car.length / 2;
         const last = was.get(d.car);
-        if (last !== undefined && last <= d.lane.stop && nose > d.lane.stop) {
+        if (last !== undefined && d.lane.stops.some((stop) => last <= stop && nose > stop)) {
           passed[d.lane.axis]++;
           expect(signals.state(d.lane.axis).light).not.toBe('red');
         }

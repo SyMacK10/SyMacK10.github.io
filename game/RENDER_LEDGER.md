@@ -14,6 +14,51 @@ Draw calls and triangles are the same on every computer, give or take 1%.
 
 ## Entries
 
+### 2027-01-02 · Downtown becomes four crossings
+
+Counted in a software renderer, on high: draw calls and triangles hold for every computer, times do not. The street network still has to be measured on a real graphics card.
+
+| View | Draw calls | Triangles | In shadows |
+| --- | ---: | ---: | ---: |
+| Downtown crossing | 196 | 883k | 260k |
+| Downtown, all of it (new) | 168 | 649k | 142k |
+
+Four times the streets cost less to draw than one crossing, because people, cars and loose things behind buildings are left out. The effects that only show downtown are now measured in the new view, so *Reflections in wet streets* does not compare with the entries below.
+
+Rules and physics, same computer: 1.6 ms per frame in the network and 1.0 ms at the crossing. Traffic is sorted by lane first, which took 2.8 ms down to 1.6 and 1.25 down to 1.0. What happens at the crossing stays the same to the last digit.
+
+Shaders built during 14 seconds of fighting in the network: 0 on high and on medium.
+
+### 2027-01-01 · After the rehearsal, on a real graphics card
+
+ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max), Chrome 159, 1920 × 1080. Times in ms. **The stutter downtown is gone: the slowest 1% on high went from 24.3 to 7.0 ms.** Every quality level now holds 60 fps in the load test and downtown. Still not the mid-range laptop the game is meant for.
+
+| View | Quality | Frame | Slowest 1% | Game | Drawing | Card | Draw calls | Triangles | In shadows | Rounds apart |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Street, wide | High | 3.0 | 4.9 | 0.3 | 0.6 | 1.3 | 125 | 305k | 78k | 3.6% |
+| Street, wide | Medium | 1.7 | 3.6 | 0.2 | 0.5 | 0.4 | 87 | 238k | 78k | 6.5% |
+| Street, wide | Low | 1.3 | 4.2 | 0.2 | 0.3 | 0.3 | 57 | 160k | 0k | 0.0% |
+| Hero, close | High | 2.4 | 3.9 | 0.2 | 0.3 | 1.3 | 44 | 127k | 78k | 0.0% |
+| Hero, close | Medium | 1.3 | 4.5 | 0.2 | 0.3 | 0.4 | 37 | 105k | 78k | 0.0% |
+| Hero, close | Low | 0.9 | 3.2 | 0.2 | 0.1 | 0.2 | 7 | 27k | 0k | 13.3% |
+| Rail yard, wide | High | 3.1 | 5.2 | 0.3 | 0.7 | 1.4 | 105 | 286k | 81k | 0.0% |
+| Rail yard, wide | Medium | 1.8 | 4.4 | 0.3 | 0.6 | 0.4 | 75 | 219k | 81k | 6.1% |
+| Rail yard, wide | Low | 1.3 | 4.0 | 0.2 | 0.4 | 0.3 | 53 | 138k | 0k | 16.7% |
+| Load test | High | 4.4 | 5.9 | 0.7 | 1.1 | 1.6 | 193 | 700k | 212k | 2.3% |
+| Load test | Medium | 2.9 | 4.3 | 0.7 | 0.8 | 0.6 | 133 | 506k | 212k | 1.7% |
+| Load test | Low | 2.4 | 6.0 | 0.6 | 0.6 | 0.4 | 79 | 289k | 0k | 0.0% |
+| Downtown crossing | High | 4.8 | 7.0 | 1.1 | 1.3 | 1.4 | 203 | 913k | 252k | 6.3% |
+| Downtown crossing | Medium | 3.4 | 5.1 | 0.9 | 0.8 | 0.7 | 114 | 581k | 251k | 4.5% |
+| Downtown crossing | Low | 2.8 | 5.1 | 0.9 | 0.6 | 0.5 | 65 | 315k | 0k | 7.1% |
+
+| Effect on high | Frame | Card |
+| --- | ---: | ---: |
+| Shadows | 1.3 | 1.0 |
+| Shadows that soften | 0.9 | 0.8 |
+| Reflections in wet streets, downtown | 0.6 | 0.2 |
+| Ambient occlusion | 0.4 | 0.1 |
+| Relief in floors and walls | 0.0 | 0.0 |
+
 ### 2027-01-02 · Everything is drawn once before play
 
 Answers the 24.3 ms in the entry below. A graphics driver builds what it needs for a kind of thing when it first draws one, which froze the picture when the first pedestrian came near, the first shot was fired or the first body turned see-through. Now each place is rehearsed: everything that may show up is drawn once, out of sight, before play begins and after a change of quality.
@@ -26,7 +71,7 @@ Combinations of shader, target and blending first used during 14 seconds of figh
 | First district | 10 | 0 |
 | Other three districts | not counted | 0 |
 
-**Whether that brings downtown under 16.7 ms has to be measured again on a real graphics card.** Draw calls and triangles stay within 3% of the entries below. Street and hero views are the same to the pixel. In the other views enemies throw their dice differently, so they stand a little differently.
+Confirmed on a real graphics card in the entry above. Draw calls and triangles stay within 3% of the entries below. Street and hero views are the same to the pixel. In the other views enemies throw their dice differently, so they stand a little differently.
 
 ### 2027-01-01 · Downtown on a real graphics card
 

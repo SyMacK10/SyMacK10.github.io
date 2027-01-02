@@ -7,6 +7,8 @@ export interface BoxDef {
   /** Surface name. An empty one means the box only collides: a model supplies its looks. */
   color?: string;
   yaw?: number;
+  /** Tilt about its own x axis. */
+  pitch?: number;
 }
 
 /** Rises from `fromZ` to `toZ`, in either direction. */

@@ -5,6 +5,8 @@ export type OutlineState = 'none' | 'ready' | 'heavy' | 'held';
 
 /** What an entity needs from its looks. `mesh` is the node physics moves. */
 export interface BodyView {
+  /** Something stands between it and the eye, so it need not be drawn. */
+  covered?: boolean;
   readonly mesh: TransformNode;
   /** Blend from the usual colour towards `tint`. */
   setTint(tint: Color3, amount: number): void;

@@ -31,9 +31,26 @@ npm run build    # static files in dist/, works from any sub-path
 | Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
 | The bridge | The Warden | Break it, pull it loose, throw it over the side |
 
-## Downtown preview
+## Downtown
 
-On the title page. One crossing in the look the whole game is heading for (see [VISION.md](VISION.md)): towers, an elevated railway, wet asphalt, traffic, signals and pedestrians, with agents to fight. It is not part of a run yet. New agents arrive a while after the last one falls.
+On the title page, apart from a run across the districts. Four crossings in the look the whole game is heading for (see [VISION.md](VISION.md)), and a day of its own: every street is closed, and four ways seem to lead out. Each is worked by breaking two locks.
+
+- **Three are dead ends**, whatever powers you have. Each pays for finding out, and each leaves a hint at the one that works.
+- **Every alarm at a dead end stops the trains** for three minutes and brings more agents.
+- **What you found out stays.** The next day starts with it on the map: a violet cross for a dead end, a green tick for the way out.
+- The streets, the timetable and the signals are the same every day. Agents, reinforcements and cards are not.
+
+<details>
+<summary>Which way is which (spoils it)</summary>
+
+| Way | What happens | Pays |
+| --- | --- | --- |
+| River bridge | Jams halfway down | 45 fragments |
+| Subway | The tunnel has come down | 15 fragments, health, a card |
+| Checkpoint | The field comes back | 25 fragments, a card |
+| Quarry Street station | The next train has to stop. Be on the platform | The way out |
+
+</details>
 
 ## Controls
 
@@ -57,15 +74,15 @@ The first visit opens with the character creator and a short walk downtown; hint
 
 Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
 
-**Measure speed** plays five fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
+**Measure speed** plays six fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
 
 ## Where things are
 
 | Path | Holds |
 | --- | --- |
 | `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, power tiers, lab, story, and four districts with their blocks |
-| `src/city/` | The downtown crossing: street plan, towers, signs, rail, traffic, signals, pedestrians, wet ground |
-| `src/run/` | One attempt: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
+| `src/city/` | Downtown: street plan (`streets.ts`), the four ways out (`ways.ts`), a day there (`Escape.ts`), towers, signs, rail, traffic, signals, pedestrians, wet ground |
+| `src/run/` | What every day has in common (`Day.ts`), and one attempt across the districts: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
 | `src/world/` | Turns block data into a level; gates; enemy pathing; trains; timed dangers |
 | `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
 | `src/abilities/` | Ability interface and four slots: grab, burst, hover, singularity |
