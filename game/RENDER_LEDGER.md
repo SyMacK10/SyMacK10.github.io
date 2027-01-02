@@ -14,6 +14,21 @@ Draw calls and triangles are the same on every computer, give or take 1%.
 
 ## Entries
 
+### 2027-01-02 · The underground, the rail yard and the bridges
+
+Counted in a software renderer, on high: draw calls and triangles hold for every computer, times do not. The limit for a new place was the downtown crossing, 196 draw calls and 883k triangles.
+
+| View | Draw calls | Triangles | In shadows |
+| --- | ---: | ---: | ---: |
+| Underground (new) | 150 | 579k | 218k |
+| City rail yard (new) | 163 | 663k | 210k |
+| Bridges (new) | 170 | 635k | 133k |
+| Downtown, all of it | 171 | 656k | 145k |
+
+The lamps of the underground are worked out once and painted into walls and floors, so they cost nothing per frame. All of the city still uses one sun and one shadow map.
+
+Shaders built during 12 seconds of fighting in each of the three: 0. The three still have to be measured on a real graphics card.
+
 ### 2027-01-02 · Downtown becomes four crossings
 
 Counted in a software renderer, on high: draw calls and triangles hold for every computer, times do not. The street network still has to be measured on a real graphics card.

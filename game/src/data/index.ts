@@ -155,7 +155,7 @@ export interface TrainDef {
 }
 
 export type DistrictTheme = 'street' | 'subway' | 'yard' | 'bridge';
-export type Theme = DistrictTheme | 'downtown';
+export type Theme = DistrictTheme | 'downtown' | 'underground' | 'railyard' | 'river';
 
 export interface DistrictDef {
   name: string;

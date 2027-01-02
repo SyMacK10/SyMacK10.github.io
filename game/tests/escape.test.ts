@@ -4,7 +4,6 @@ import type { Exit } from '../src/city/Escape';
 import { layOutLoop } from '../src/city/loop';
 import { Sight } from '../src/city/Sight';
 import { PLATFORM, STEPS, WAYS, type WayId } from '../src/city/ways';
-import { WORKING } from '../src/city/Works';
 import { Profile } from '../src/run/Profile';
 import { createBot } from './bot';
 import { createGame, seedRandom } from './harness';
@@ -91,7 +90,7 @@ describe('downtown', () => {
     open(id);
     expect(day().heat.value).toBeGreaterThan(heat + 10);
     expect(day().known(way)).toBe('unknown');
-    quiet(WORKING[id] + 0.5);
+    quiet(way.takes + 0.5);
     expect(day().known(way)).toBe('dead');
     expect(day().fragments - before).toBe(pays?.fragments);
     expect(day().banner.title).toBe(way.lesson[0]);
@@ -131,8 +130,8 @@ describe('downtown', () => {
     walk(STEPS.x1 + 1, -5.9, 2);
     walk(132, -5.9, 5);
     expect(game.player.position.y).toBeGreaterThan(PLATFORM.top + 0.5);
-    quiet(60, () => day().outcome !== null);
-    expect(day().outcome).toBe('escaped');
+    quiet(60, () => day().phase === 'tier');
+    expect(day().phase).toBe('tier');
     expect(day().known(WAYS[3])).toBe('right');
   }, 60_000);
 
@@ -140,7 +139,7 @@ describe('downtown', () => {
     const { game, day, quiet, open } = await downtown();
     const { railway } = game.life as NonNullable<typeof game.life>;
     open('station');
-    quiet(WORKING.station + 0.1);
+    quiet(WAYS[3].takes + 0.1);
     expect(railway.due.next).toBeLessThan(60);
     open('tunnel');
     expect(railway.due.next).toBeGreaterThan(180);
@@ -162,7 +161,7 @@ describe('downtown', () => {
     expect(day().banner.title).toBe('Downtown');
     const { way } = exit('bridge');
     open('bridge');
-    quiet(WORKING.bridge + 0.2);
+    quiet(way.takes + 0.2);
     day().giveUp();
     game.reset();
     // The day starts over the way it always does.
@@ -231,17 +230,17 @@ describe('a second day', () => {
             tried.push(way.id);
           }
         }
-        return day().outcome !== null;
+        return day().phase !== 'play' && day().phase !== 'pick';
       });
-      return { tried, time: day().time, outcome: day().outcome };
+      return { tried, time: day().time, through: day().phase === 'tier' };
     };
     const first = live(400);
-    expect(first.outcome).toBe('escaped');
+    expect(first.through).toBe(true);
     expect(first.tried.length).toBeGreaterThan(1);
     game.reset();
     const second = live(240);
     console.info(`first day ${first.tried.join(', ')} in ${first.time.toFixed(0)} s, second ${second.tried.join(', ')} in ${second.time.toFixed(0)} s`);
-    expect(second.outcome).toBe('escaped');
+    expect(second.through).toBe(true);
     expect(second.tried).toEqual(['station']);
     expect(second.time).toBeLessThan(first.time / 2);
   }, 90_000);

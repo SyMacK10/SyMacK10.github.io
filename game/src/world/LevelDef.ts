@@ -18,6 +18,8 @@ export interface RampDef {
   fromZ: number;
   toZ: number;
   height: number;
+  /** Where it starts from, if not from the ground. */
+  base?: number;
   color?: string;
 }
 
@@ -59,6 +61,8 @@ export interface LevelDef {
   /** Surfaces of floor and walls, if not the usual ones. */
   floor?: string;
   walls?: string;
+  /** No floor but what the boxes make. */
+  bare?: boolean;
   /** The floor ends this far from the middle, and beyond it there is nothing. */
   deck?: number;
   /** The ceiling is drawn. */

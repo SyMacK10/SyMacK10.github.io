@@ -7,7 +7,7 @@ import atlasUrl from './assets/atlas.png?url';
 import { benchmark, type Options } from './bench/benchmark';
 import { repeatably } from './bench/views';
 import { startAudio } from './audio/start';
-import { layOutLoop } from './city/loop';
+import { FIRST, PLACES } from './city/places';
 import { Cast } from './assets/Cast';
 import { Pack, type PackManifest } from './assets/Pack';
 import manifest from './assets/pack.json';
@@ -149,6 +149,15 @@ async function main(): Promise<void> {
     game.setPaused(false);
     if (input.device === 'keyboardMouse') lock.request();
   };
+  /** Builds a place behind a page, and goes there once all of it has been drawn. */
+  const wait = (name: string, build: () => void) => {
+    menu.open('wait', (page) => page.title(name, 'One moment.'));
+    // Let the page show first.
+    setTimeout(() => {
+      build();
+      whenRehearsed = enter;
+    }, 60);
+  };
   const openCreator = (after: () => void) => {
     menu.open('character', (page) => creator?.build(page, () => menu.refresh(), after));
     void creator?.prepare().catch(() => undefined);
@@ -156,14 +165,7 @@ async function main(): Promise<void> {
   const actions: Actions = {
     play,
     character: creator && (() => openCreator(() => menu.back())),
-    downtown: () => {
-      menu.open('wait', (page) => page.title('Downtown', 'One moment.'));
-      // Let the page show first.
-      setTimeout(() => {
-        game.visit(layOutLoop());
-        whenRehearsed = enter;
-      }, 60);
-    },
+    downtown: () => wait(PLACES[FIRST].name, () => game.visit(PLACES[FIRST].layOut())),
     leave: () => {
       game.visit(null);
       menu.close();
@@ -213,6 +215,7 @@ async function main(): Promise<void> {
   game.setPaused(true);
   title();
 
+  game.onTravel = wait;
   game.onPauseAction = () => {
     if (!game.paused) pause();
     else if (!lock.justLost) back();

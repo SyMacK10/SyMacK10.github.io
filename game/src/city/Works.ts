@@ -10,46 +10,44 @@ import type { Scene } from '@babylonjs/core/scene';
 import { clamp01 } from '../core/math';
 import type { CityLooks } from './CityLooks';
 import type { Glow } from './dressing';
-import { LOOP, STREETS } from './streets';
-import { BOARDS, BRIDGE, buildLeaf, buildShutter, buildWays, GANTRY, LETTERING, WAYS, type WayId } from './ways';
+import type { Fittings, Line, Place } from './Place';
 
-const RED = '#ff3b2a';
-const [, S2] = LOOP.streets;
 const SHEET = { width: 1024, row: 84 };
-/** Seconds that each takes to find out that it leads nowhere. */
-export const WORKING: Record<WayId, number> = { bridge: 4.4, tunnel: 2.6, checkpoint: 3.4, station: 0.8 };
 
-/** The parts of the four ways out that move, and the fields that close every street. */
+/** What stands at the ways out of a place, the parts of it that move, and the fields that close every street. */
 export class Works {
   /** Things that throw a shadow on the street. */
   readonly casters: Mesh[];
   readonly glows: Glow[] = [];
   private readonly meshes: Mesh[];
-  private readonly leaf: Mesh;
-  private readonly shutter: Mesh;
+  private readonly moving: Mesh[];
   private readonly veils: StandardMaterial;
-  private readonly front: Mesh;
+  private readonly front: Mesh | null;
   private readonly letters: StandardMaterial;
   /** Seconds since each was set going. */
-  private readonly since = new Map<WayId, number>();
+  private readonly since = new Map<string, number>();
   private time = 0;
 
   constructor(
     private readonly scene: Scene,
+    private readonly place: Place,
     looks: CityLooks,
   ) {
+    const { fittings } = place;
     const body = (name: string, data: VertexData) => {
       const mesh = this.mesh(name, data);
       mesh.material = looks.built;
       mesh.receiveShadows = true;
       return mesh;
     };
-    const still = body('ways', buildWays().build());
+    const still = body('ways', fittings.still().build());
     still.freezeWorldMatrix();
-    this.leaf = body('bridge-leaf', buildLeaf().build());
-    this.leaf.position.set(BRIDGE.pivot, 0.1, S2);
-    this.shutter = body('shutter', buildShutter().build());
-    this.casters = [still, this.leaf, this.shutter];
+    this.moving = fittings.moving.map(({ name, shape, at }) => {
+      const mesh = body(name, shape().build());
+      mesh.position.set(...at);
+      return mesh;
+    });
+    this.casters = [still, ...this.moving];
 
     this.veils = new StandardMaterial('veils', scene);
     this.veils.disableLighting = true;
@@ -59,15 +57,11 @@ export class Works {
     this.veils.backFaceCulling = false;
     this.veils.disableDepthWrite = true;
     this.veils.fogEnabled = false;
-    const { play, avenues } = LOOP;
-    const around = veil([
-      ...avenues.flatMap((x) => [play.minZ + 0.8, play.maxZ - 0.8].map((z): [number, number, number, number] => [x - STREETS.avenue, z, x + STREETS.avenue, z])),
-      [play.minX + 0.8, -STREETS.street, play.minX + 0.8, STREETS.street],
-      [play.maxX - 0.8, -STREETS.street, play.maxX - 0.8, STREETS.street],
-    ]);
-    this.front = this.mesh('field-front', veil([[GANTRY.x, S2 - STREETS.street, GANTRY.x, S2 + STREETS.street]]));
-    const rest = this.mesh('field-walls', around);
-    for (const mesh of [this.front, rest]) {
+    const { front, fields, high } = fittings;
+    this.front = front ? this.mesh('field-front', veil([front.at], high)) : null;
+    const closed = fields.length > 0 ? this.mesh('field-walls', veil(fields, high)) : null;
+    const veils = [this.front, closed].filter((m) => m !== null);
+    for (const mesh of veils) {
       mesh.material = this.veils;
       mesh.hasVertexAlpha = true;
       mesh.freezeWorldMatrix();
@@ -76,10 +70,10 @@ export class Works {
     this.letters = new StandardMaterial('way-letters', scene);
     this.letters.disableLighting = true;
     this.letters.emissiveColor = new Color3(0.8, 0.8, 0.8);
-    const boards = this.mesh('way-boards', lettering());
+    const boards = this.mesh('way-boards', lettering(fittings));
     boards.material = this.letters;
     boards.freezeWorldMatrix();
-    this.meshes = [...this.casters, this.front, rest, boards];
+    this.meshes = [...this.casters, ...veils, boards];
     this.update(0);
   }
 
@@ -90,11 +84,12 @@ export class Works {
 
   /** Writes the boards. Needs a browser. */
   paint(): void {
-    const sheet = new DynamicTexture('way-letters', { width: SHEET.width, height: SHEET.row * (LETTERING.length / 2) }, this.scene, true);
+    const { lettering: texts } = this.place.fittings;
+    const sheet = new DynamicTexture('way-letters', { width: SHEET.width, height: SHEET.row * (texts.length / 2) }, this.scene, true);
     const g = sheet.getContext() as CanvasRenderingContext2D;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    LETTERING.forEach(({ text, ink, ground }, i) => {
+    texts.forEach(({ text, ink, ground }, i) => {
       const [x, y, w] = [(i % 2) * (SHEET.width / 2), Math.floor(i / 2) * SHEET.row, SHEET.width / 2];
       g.fillStyle = ground;
       g.fillRect(x, y, w, SHEET.row);
@@ -114,36 +109,32 @@ export class Works {
     this.letters.onDisposeObservable.addOnce(() => sheet.dispose());
   }
 
-  start(id: WayId): void {
+  start(id: string): void {
     this.since.set(id, 0);
   }
 
   update(dt: number): void {
     this.time += dt;
     for (const [id, t] of this.since) this.since.set(id, t + dt);
-    const share = (id: WayId) => clamp01((this.since.get(id) ?? 0) / WORKING[id]);
-    // Down with a shudder, and no farther than halfway.
-    const b = share('bridge');
-    const shake = b > 0.9 && b < 1 ? Math.sin(this.time * 60) * 0.006 : 0;
-    this.leaf.rotation.z = -(BRIDGE.up - (BRIDGE.up - BRIDGE.jam) * Math.min(1, b / 0.9) ** 1.4 + shake);
-    const s = share('tunnel');
-    this.shutter.scaling.y = 1 - 0.94 * s;
-    this.shutter.position.y = 2.62 * s;
-    // The field flickers, goes out, and comes back.
-    const t = this.since.get('checkpoint');
-    const on = t === undefined ? 1 : t < 0.9 ? (Math.sin(t * 46) > 0 ? 1 : 0.15) : t < WORKING.checkpoint ? 0 : 1;
-    this.front.setEnabled(on > 0);
+    const { ways, fittings } = this.place;
+    fittings.moving.forEach(({ way, move }, i) => {
+      const t = this.since.get(way);
+      const takes = ways.find(({ id }) => id === way)?.takes ?? 1;
+      move(this.moving[i], clamp01((t ?? 0) / takes), t, this.time);
+    });
+    if (fittings.front) {
+      const t = this.since.get(fittings.front.way);
+      this.front?.setEnabled(t === undefined || fittings.front.on(t));
+    }
     this.veils.alpha = 0.86 + 0.14 * Math.sin(this.time * 2.1);
   }
 
   shine(out: Glow[]): void {
-    const blink = this.time % 1.1 < 0.6 ? 0.9 : 0.15;
-    for (const z of [-3, 0, 3]) out.push({ at: [LOOP.play.minX + 5.6, 1.25, S2 + z], color: RED, size: 2, strength: blink });
-    for (const { id, locks } of WAYS) {
+    for (const { id, locks } of this.place.ways) {
       if (this.since.has(id)) continue;
       for (const [x, y, z, yaw] of locks) out.push({ at: [x + Math.sin(yaw) * 0.3, y, z + Math.cos(yaw) * 0.3], color: '#ffb545', size: 3.2, strength: 0.5 });
     }
-    if (this.since.has('station')) out.push({ at: [LOOP.play.maxX - 3, 9.2, -4.4], color: RED, size: 5, strength: 1 });
+    this.place.fittings.shine?.(out, (id) => this.since.has(id), this.time);
   }
 
   dispose(): void {
@@ -161,11 +152,12 @@ export class Works {
 }
 
 /** Upright sheets of light between two points each: bright at the foot, hardly there higher up, with brighter threads in them. */
-function veil(walls: [number, number, number, number][]): VertexData {
+function veil(walls: readonly Line[], high = Infinity): VertexData {
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
-  const strip = (x0: number, z0: number, x1: number, z1: number, levels: [number, number][]) => {
+  const strip = (x0: number, z0: number, x1: number, z1: number, all: [number, number][]) => {
+    const levels = all.filter(([y]) => y <= high);
     levels.forEach(([y, alpha], i) => {
       const at = positions.length / 3;
       positions.push(x0, y, z0, x1, y, z1);
@@ -186,11 +178,11 @@ function veil(walls: [number, number, number, number][]): VertexData {
   return data;
 }
 
-function lettering(): VertexData {
+function lettering({ boards, lettering: texts }: Fittings): VertexData {
   const data = new VertexData();
   const [positions, normals, uvs, indices] = [[], [], [], []] as number[][];
-  const rows = LETTERING.length / 2;
-  for (const { text, at: [x, y, z], right, width } of BOARDS) {
+  const rows = texts.length / 2;
+  for (const { text, at: [x, y, z], right, width } of boards) {
     const start = positions.length / 3;
     const [u, v] = [(text % 2) / 2, 1 - (Math.floor(text / 2) + 1) / rows];
     for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {

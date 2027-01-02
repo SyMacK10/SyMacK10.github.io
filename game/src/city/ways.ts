@@ -1,30 +1,10 @@
 import type { BoxDef } from '../world/LevelDef';
+import type { Board, Lettering, Place, Way } from './Place';
 import { RAIL } from './rail';
 import { Shape } from './Shape';
 import { LOOP, STREETS } from './streets';
 
-export type WayId = 'bridge' | 'tunnel' | 'checkpoint' | 'station';
-
-/** One of the ways out of downtown. All look as if they might be the one. */
-export interface Way {
-  id: WayId;
-  name: string;
-  /** Where it is on the map. */
-  at: [number, number];
-  /** Two things to break before it does anything: where, and which way they face. */
-  locks: [number, number, number, number][];
-  /** Who keeps watch: type, x and z. */
-  guards: [string, number, number][];
-  /** What is worked at, as in "Break the bridge controls". */
-  target: string;
-  /** What it does once they are broken, and what that teaches. */
-  starts: string;
-  lesson: [title: string, text: string];
-  /** The same in a few words, for the next day. */
-  memory: string;
-  /** What is found there, if it leads nowhere. None: this is the way out. */
-  pays?: { fragments: number; pick?: boolean; heal?: boolean };
-}
+export type WayId = string;
 
 const { curb, street: S } = STREETS;
 const [, A2] = LOOP.avenues;
@@ -34,13 +14,13 @@ const { play } = LOOP;
 /** The square, cut out of the block in the middle, and the way down to the subway on it. */
 export const SQUARE = { x0: 62, x1: A2 - STREETS.avenue, z0: 30, z1: 62 };
 const HOUSE = { x0: 68.6, x1: 75, z0: 41.4, z1: 50.6, top: 3.9, door: 2.5, front: 72.2 };
-export const BRIDGE = { pivot: play.minX - 2.5, length: 27, half: 9, up: 1.36, jam: 0.86 };
+const BRIDGE = { pivot: play.minX - 2.5, length: 27, half: 9, up: 1.36, jam: 0.86 };
 const TENDER = { x0: play.minX + 1, x1: play.minX + 5.5, near: 6.5, far: 10.3, top: 5 };
 export const PLATFORM = { x0: 112, x1: 148, edge: -3.62, back: -7.6, top: RAIL.top + 1.02, roof: 11.5 };
 const STAIRS = { x0: 133.4, x1: 146, z0: -9.7, z1: -7.9 };
 /** Foot and head of the stairs to the platform. */
 export const STEPS = { x0: STAIRS.x0, x1: STAIRS.x1, z: (STAIRS.z0 + STAIRS.z1) / 2 };
-export const GANTRY = { x: play.maxX - 1.2, half: 9.6, top: 8 };
+const GANTRY = { x: play.maxX - 1.2, half: 9.6, top: 8 };
 const PLANT = { x: play.maxX - 8, off: 8.2, size: [2.6, 2.3, 2] as const };
 
 export const WAYS: Way[] = [
@@ -48,7 +28,7 @@ export const WAYS: Way[] = [
     id: 'bridge', name: 'River bridge', at: [play.minX + 3, S2],
     locks: [-1, 1].map((s) => [TENDER.x1 + 0.22, 2.1, S2 + s * 8.4, Math.PI / 2]),
     guards: [['agent', -28, S2 - 2], ['riot', -33, S2 + 3], ['agent', -25, S2 + 4], ['marksman', -36, S2 - 4], ['agent', -20, S2]],
-    target: 'the bridge controls', starts: 'The bridge is coming down',
+    target: 'the bridge controls', starts: 'The bridge is coming down', takes: 4.4,
     lesson: ['The bridge jams', 'In the log: it has jammed at the same minute every day this month. The last line reads: gone home by train.'],
     memory: 'The bridge jams halfway.',
     pays: { fragments: 45 },
@@ -57,7 +37,7 @@ export const WAYS: Way[] = [
     id: 'tunnel', name: 'Subway', at: [HOUSE.x1 + 1, (HOUSE.z0 + HOUSE.z1) / 2],
     locks: [HOUSE.z0 + 0.9, HOUSE.z1 - 0.9].map((z) => [HOUSE.x1 + 0.22, 1.7, z, Math.PI / 2]),
     guards: [['agent', 78, 38], ['agent', 79, 54], ['riot', 79.5, 46], ['drone', 84, 46]],
-    target: 'the shutter', starts: 'The shutter is going up',
+    target: 'the shutter', starts: 'The shutter is going up', takes: 2.6,
     lesson: ['The tunnel has come down', 'Rubble up to the ceiling. Scratched into the wall, in your own handwriting: NOT DOWN. UP.'],
     memory: 'The tunnel is full of rubble.',
     pays: { fragments: 15, pick: true, heal: true },
@@ -66,7 +46,7 @@ export const WAYS: Way[] = [
     id: 'checkpoint', name: 'Checkpoint', at: [GANTRY.x - 3, S2],
     locks: [-1, 1].map((s) => [PLANT.x - PLANT.size[0] / 2 - 0.22, 1.35, S2 + s * PLANT.off, -Math.PI / 2]),
     guards: [['riot', 134, S2 - 2.5], ['riot', 134, S2 + 2.5], ['agent', 138, S2], ['marksman', 145, S2], ['agent', 129, S2 - 4], ['suppressor', 141, S2 + 3]],
-    target: 'the generators', starts: 'The field is failing',
+    target: 'the generators', starts: 'The field is failing', takes: 3.4,
     lesson: ['The field feeds itself', 'It is back, and stronger. In the guard book: no train is to stop at Quarry Street. Relays are on the platform. Keep everyone off them.'],
     memory: 'The field comes back.',
     pays: { fragments: 25, pick: true },
@@ -75,7 +55,7 @@ export const WAYS: Way[] = [
     id: 'station', name: 'Quarry Street station', at: [(PLATFORM.x0 + PLATFORM.x1) / 2, -4],
     locks: [PLATFORM.x0 + 1.5, PLATFORM.x1 - 6].map((x) => [x, PLATFORM.top + 1.25, PLATFORM.back + 0.55, 0]),
     guards: [['agent', 118, -3], ['agent', 124, 3], ['marksman', 140, 4], ['drone', 130, -8], ['riot', 128, 0]],
-    target: 'the signal relays', starts: 'The signal turns red',
+    target: 'the signal relays', starts: 'The signal turns red', takes: 0.8,
     lesson: ['The next train has to stop', 'Be on the platform when it does.'],
     memory: 'With the relays broken, the train stops at Quarry Street. Go there first: an alarm anywhere else stops the trains.',
   },
@@ -120,15 +100,7 @@ export function waySolids(): BoxDef[] {
 
 const postsOf = (): number[] => Array.from({ length: 6 }, (_, i) => PLATFORM.x0 + 1 + i * 6.4);
 
-/** A lettered board: which, its middle, which way is to its right for who reads it, and its width. */
-export interface Board {
-  text: number;
-  at: [number, number, number];
-  right: [number, number];
-  width: number;
-}
-/** Six times as wide as they are high. */
-export const LETTERING: { text: string; ink: string; ground: string }[] = [
+const LETTERING: Lettering[] = [
   { text: 'QUARRY STREET', ink: '#ffffff', ground: '#14532d' },
   { text: 'SUBWAY', ink: '#ffffff', ground: '#123a86' },
   { text: 'BRIDGE UP', ink: '#ffb020', ground: '#17181a' },
@@ -139,7 +111,7 @@ export const LETTERING: { text: string; ink: string; ground: string }[] = [
   { text: 'TO TRAINS', ink: '#ffffff', ground: '#14532d' },
 ];
 
-export const BOARDS: Board[] = [
+const BOARDS: Board[] = [
   { text: 2, at: [TENDER.x1 + 0.12, 4.05, S2 - 8.4], right: [0, 1], width: 3.4 },
   { text: 2, at: [TENDER.x1 + 0.12, 4.05, S2 + 8.4], right: [0, 1], width: 3.4 },
   { text: 1, at: [HOUSE.x1 + 0.14, 3.34, (HOUSE.z0 + HOUSE.z1) / 2], right: [0, 1], width: 5.4 },
@@ -154,7 +126,7 @@ export const BOARDS: Board[] = [
 ];
 
 /** What stands still of the four ways. */
-export function buildWays(): Shape {
+function buildWays(): Shape {
   const s = new Shape();
   // The bridge tender's two houses: limestone under a green roof, with windows all round.
   for (const side of [-1, 1]) {
@@ -275,7 +247,7 @@ function station(s: Shape): void {
 }
 
 /** The half of the bridge on this side, lying flat, from its hinge towards the river. */
-export function buildLeaf(): Shape {
+function buildLeaf(): Shape {
   const s = new Shape();
   const { length: l, half: w } = BRIDGE;
   s.paint('#3b3d40', 'asphalt').box([-l, -0.1, -w + 1.5], [0, 0, w - 1.5]);
@@ -298,9 +270,72 @@ export function buildLeaf(): Shape {
 }
 
 /** The shutter before the subway, closed. */
-export function buildShutter(): Shape {
+function buildShutter(): Shape {
   const s = new Shape();
   const mid = (HOUSE.z0 + HOUSE.z1) / 2;
   for (let i = 0; i < 14; i++) s.paint(i % 2 ? '#6b7074' : '#7d8286', 'steel').box([HOUSE.x1 - 0.14, 0.1 + i * 0.193, mid - HOUSE.door], [HOUSE.x1 - 0.06, 0.1 + (i + 1) * 0.193, mid + HOUSE.door], 'x');
   return s;
 }
+
+const RED = '#ff3b2a';
+const A = STREETS.avenue;
+
+/** Downtown: between the river and the checkpoint. */
+export const DOWNTOWN: Place = {
+  id: 'downtown',
+  name: 'Downtown',
+  intro: 'The agency has closed every street. There are four ways out on the map.',
+  find: 'Find a way out of downtown',
+  between: 'the streets',
+  ways: WAYS,
+  away: { by: 'train', platform: PLATFORM, mark: [WAYS[3].at[0], PLATFORM.top + 1.4, WAYS[3].at[1]] },
+  ledge: PLATFORM,
+  alarm: { text: 'The alarm is out. It stops every train for three minutes.', seconds: 180 },
+  active: [3, 10],
+  mix: { agent: 5, riot: 2, drone: 2, marksman: 1 },
+  stock: ['newsbox', 'bin', 'mailbox', 'newsbox'],
+  ending: [
+    'The doors close on the platform, the guns and the noise.',
+    'Downtown slides past at the height of the second floor. Nobody up here looks out of the window.',
+    'Then the track dips, and the daylight goes. Between two stations the train stops, and you walk the rest.',
+  ],
+  next: 'underground',
+  map: { rails: [[play.minX, 0, play.maxX, 0]] },
+  fittings: {
+    still: buildWays,
+    moving: [
+      {
+        name: 'bridge-leaf', way: 'bridge', at: [BRIDGE.pivot, 0.1, S2], shape: buildLeaf,
+        // Down with a shudder, and no farther than halfway.
+        move(mesh, b, _t, time) {
+          const shake = b > 0.9 && b < 1 ? Math.sin(time * 60) * 0.006 : 0;
+          mesh.rotation.z = -(BRIDGE.up - (BRIDGE.up - BRIDGE.jam) * Math.min(1, b / 0.9) ** 1.4 + shake);
+        },
+      },
+      {
+        name: 'shutter', way: 'tunnel', at: [0, 0, 0], shape: buildShutter,
+        move(mesh, s) {
+          mesh.scaling.y = 1 - 0.94 * s;
+          mesh.position.y = 2.62 * s;
+        },
+      },
+    ],
+    fields: [
+      ...LOOP.avenues.flatMap((x) => [play.minZ + 0.8, play.maxZ - 0.8].map((z): [number, number, number, number] => [x - A, z, x + A, z])),
+      [play.minX + 0.8, -S, play.minX + 0.8, S],
+      [play.maxX - 0.8, -S, play.maxX - 0.8, S],
+    ],
+    front: {
+      at: [GANTRY.x, S2 - S, GANTRY.x, S2 + S], way: 'checkpoint',
+      // It flickers, goes out, and comes back.
+      on: (t) => (t < 0.9 ? Math.sin(t * 46) > 0 : t >= WAYS[2].takes),
+    },
+    boards: BOARDS,
+    lettering: LETTERING,
+    shine(out, started, time) {
+      const blink = time % 1.1 < 0.6 ? 0.9 : 0.15;
+      for (const z of [-3, 0, 3]) out.push({ at: [play.minX + 5.6, 1.25, S2 + z], color: RED, size: 2, strength: blink });
+      if (started('station')) out.push({ at: [play.maxX - 3, 9.2, -4.4], color: RED, size: 5, strength: 1 });
+    },
+  },
+};

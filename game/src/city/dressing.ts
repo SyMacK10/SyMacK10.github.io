@@ -1,7 +1,7 @@
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Random } from '../core/random';
 import { BUILT } from './models';
-import { kind, lampPosts, SHELTERS, signalPosts } from './posts';
+import { kind, lampPosts, sheltersIn, signalPosts } from './posts';
 import { crossings, ends, STREETS, type Grid } from './streets';
 import { legsAt, RAIL } from './rail';
 import { Shape } from './Shape';
@@ -158,13 +158,13 @@ export function dressStreets(grid: Grid, towers: readonly Tower[], random: Rando
   for (const { pos, yaw, axis } of signalPosts(grid)) posts.add(BUILT[kind(axis)](), pos, yaw);
   // Small lamps under the railway.
   const { west, east } = ends(grid);
-  for (const x of legsAt(grid, west, east)) {
+  for (const x of grid.elevated ? legsAt(grid, west, east) : []) {
     posts.paint('#22282a', 'iron').block([x, RAIL.under - 0.1, 0], [0.2, 0.2, 1.1]);
     posts.paint('#ffe2b4', 'glassware', 'lamp').block([x, RAIL.under - 0.22, 0], [0.16, 0.05, 0.9], 'Y');
     glows.push({ at: [x, RAIL.under - 0.3, 0], color: '#ffd59a', size: 3.4, strength: 0.6 });
   }
   // Shelters with a lit poster at their end.
-  SHELTERS.forEach(([x, z], i) => {
+  sheltersIn(grid).forEach(([x, z], i) => {
     posts.paint('#2a2e31', 'iron').block([x, curb + 2.5, z], [1.7, 0.1, 4.6]);
     for (const dz of [-2.15, 2.15]) for (const dx of [-0.7, 0.7]) posts.block([x + dx, curb + 1.25, z + dz], [0.07, 2.5, 0.07], 'yY');
     posts.block([x, curb + 0.48, z], [0.42, 0.06, 3.4]).block([x, curb + 0.24, z - 1.4], [0.3, 0.44, 0.06]).block([x, curb + 0.24, z + 1.4], [0.3, 0.44, 0.06]);

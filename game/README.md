@@ -31,24 +31,26 @@ npm run build    # static files in dist/, works from any sub-path
 | Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
 | The bridge | The Warden | Break it, pull it loose, throw it over the side |
 
-## Downtown
+## Downtown, and on from there
 
-On the title page, apart from a run across the districts. Four crossings in the look the whole game is heading for (see [VISION.md](VISION.md)), and a day of its own: every street is closed, and four ways seem to lead out. Each is worked by breaking two locks.
+On the title page, apart from a run across the districts. One day in the look the whole game is heading for (see [VISION.md](VISION.md)), through four places: **downtown → the underground → the rail yard → the bridges**. Each is closed off, and four ways seem to lead out of it. Each way is worked by breaking two locks.
 
-- **Three are dead ends**, whatever powers you have. Each pays for finding out, and each leaves a hint at the one that works.
-- **Every alarm at a dead end stops the trains** for three minutes and brings more agents.
+- **Three of four are dead ends**, whatever powers you have. Each pays for finding out, and each leaves a hint at the one that works.
+- **Every alarm at a dead end seals the right way** for a while, three minutes downtown and one elsewhere, and brings more agents.
+- **The right way takes its time to open.** After downtown, a boss comes to stop you: hold out, beat it, or slip past.
+- **Time, fragments and cards go with you** to the next place. Zero health at any point puts you back downtown.
 - **What you found out stays.** The next day starts with it on the map: a violet cross for a dead end, a green tick for the way out.
-- The streets, the timetable and the signals are the same every day. Agents, reinforcements and cards are not.
+- Places, timetables and signals are the same every day. Agents, reinforcements and cards are not.
 
 <details>
 <summary>Which way is which (spoils it)</summary>
 
-| Way | What happens | Pays |
-| --- | --- | --- |
-| River bridge | Jams halfway down | 45 fragments |
-| Subway | The tunnel has come down | 15 fragments, health, a card |
-| Checkpoint | The field comes back | 25 fragments, a card |
-| Quarry Street station | The next train has to stop. Be on the platform | The way out |
+| Place | The way out | Dead ends | Who comes |
+| --- | --- | --- | --- |
+| Downtown | Quarry Street station: the next train has to stop, be on the platform | River bridge, subway, checkpoint | |
+| The underground | Blue line: through the flood gate | Stairs to the street, pump room, red line | Drone Controller |
+| The rail yard | Freight train: get on the flat wagon | Truck gate, engine shed, storm drain | Suppressor Commander |
+| The bridges | Tour boat: get on board | Lower street, river lock, expressway | The Warden |
 
 </details>
 
@@ -81,7 +83,7 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders,
 | Path | Holds |
 | --- | --- |
 | `src/data/*.json` | Player, enemies, props, scenery, modifiers, heat, power tiers, lab, story, and four districts with their blocks |
-| `src/city/` | Downtown: street plan (`streets.ts`), the four ways out (`ways.ts`), a day there (`Escape.ts`), towers, signs, rail, traffic, signals, pedestrians, wet ground |
+| `src/city/` | The day in the city: what a place consists of (`Place.ts`), all of them (`places.ts`), downtown (`ways.ts`, `loop.ts`), `underground.ts`, `railyard.ts`, `river.ts`; getting out of one (`Escape.ts`); street plan, towers, signs, rail, traffic, signals, pedestrians, wet ground |
 | `src/run/` | What every day has in common (`Day.ts`), and one attempt across the districts: gates, picks, heat, reinforcements, the ending; the wake scene, lab and saved profile |
 | `src/world/` | Turns block data into a level; gates; enemy pathing; trains; timed dangers |
 | `src/entities/` | Bodies: player, enemies, shields, ragdolls, the Warden |
@@ -104,6 +106,7 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders,
 - **Character:** colours, build and height go in `looks.json`; `others` lists looks to mix in at random. To use another body, change its `id` in `tools/characters/cast.mjs`, adjust `zoneOf` to its colours, and run `npm run characters` again.
 - **Prop:** add it to `props.json`. With a `weight` it can be grabbed; without one it is fixed.
 - **Material:** `finishes.json` says how rough and how metallic each finish is, and which finish every model, floor and part of a person has. A new model needs a line there.
+- **Place in the city:** write a `Place` with its four ways and a layout, add it to `PLACES` in `src/city/places.ts` and name it as `next` of the one before. `testPlace` in `tests/place.ts` checks that everything can be reached, that dead ends pay and hold, and that the next day is shorter.
 - **Light:** `WEATHER` in `src/render/setupRendering.ts` holds sun, sky, fog, surroundings and softness of shadows for each district. What shiny things reflect is worked out from the same values.
 - **Something new to see in a fight:** if it is not in the scene from the start, add it to `src/render/Rehearsal.ts`, or the game stutters the first time it shows.
 - **Ambient occlusion:** reach, strength and fading distance are at the top of `src/render/occlusion.ts`; how closely it looks is in `quality.ts`. It only holds back light from the surroundings, never the sun.

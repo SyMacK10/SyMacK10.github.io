@@ -207,6 +207,9 @@ const AIR: Record<Theme, [recording: string, level: number]> = {
   yard: ['yard', 0.12],
   bridge: ['bridge', 0.2],
   downtown: ['street', 0.16],
+  underground: ['subway', 0.07],
+  railyard: ['yard', 0.13],
+  river: ['bridge', 0.16],
 };
 
 /** The sound of the place itself. Each round fades into the next, so that no seam is heard. */

@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { seeded } from '../core/random';
-import { layOutLoop } from '../city/loop';
+import { FIRST, PLACES } from '../city/places';
 import { layOutCrossing } from '../city/plan';
 import type { Game } from '../Game';
 
@@ -8,8 +8,8 @@ export interface View {
   id: string;
   name: string;
   district: number;
-  /** Downtown instead: one crossing of it, or all there is. */
-  downtown?: 'crossing' | 'loop';
+  /** In the city instead: one crossing of it, all of downtown, or one of the other places. */
+  downtown?: 'crossing' | 'loop' | 'underground' | 'railyard' | 'river';
   /** Where the lens is and what it looks at, in metres from where the player starts. */
   from: [number, number, number];
   at: [number, number, number];
@@ -25,6 +25,9 @@ export const VIEWS: readonly View[] = [
   { id: 'load', name: 'Load test', district: 0, from: [0.6, 1.1, -3.4], at: [0.4, 0.2, 12], crowd: [20, 150] },
   { id: 'crossing', name: 'Downtown crossing', district: 0, downtown: 'crossing', from: [-2.4, 1.3, -5], at: [-1.2, 4.2, 30], crowd: [20, 150] },
   { id: 'loop', name: 'Downtown, all of it', district: 0, downtown: 'loop', from: [-2.4, 1.3, -5], at: [-1.2, 4.2, 30], crowd: [20, 150] },
+  { id: 'underground', name: 'Underground', district: 0, downtown: 'underground', from: [-2.4, 1.3, -1.6], at: [-1.2, 0.4, 30], crowd: [20, 150] },
+  { id: 'railyard', name: 'City rail yard', district: 0, downtown: 'railyard', from: [-2.4, 1.3, -5], at: [-1.2, 2.2, 30], crowd: [20, 150] },
+  { id: 'river', name: 'Bridges', district: 0, downtown: 'river', from: [-2.4, 1.3, -5], at: [-1.2, 4.2, 30], crowd: [20, 150] },
 ];
 /** What the game has to cope with at 60 frames a second. */
 export const HEAVIEST = 'load';
@@ -61,7 +64,7 @@ export class Take {
     view: View,
   ) {
     repeatably(this.random, () => {
-      if (view.downtown) game.visit(view.downtown === 'loop' ? layOutLoop() : layOutCrossing());
+      if (view.downtown) game.visit(view.downtown === 'crossing' ? layOutCrossing() : PLACES[view.downtown === 'loop' ? FIRST : view.downtown].layOut());
       else {
         game.visit(null);
         game.reset(SEED);

@@ -60,11 +60,11 @@ export class CityView {
   /** Things that throw a shadow on the street. */
   readonly casters: AbstractMesh[] = [];
 
-  readonly boards: Mesh;
+  readonly boards: Mesh | null = null;
   readonly halos: Halos;
   /** The ways out, where there are any. */
   readonly works: Works | null = null;
-  private readonly lenses: Mesh;
+  private readonly lenses: Mesh | null = null;
   private readonly signals: SignalPost[];
   private shown = '';
 
@@ -76,23 +76,29 @@ export class CityView {
     const { grid } = plan;
     this.signals = signalPosts(grid);
     looks.follow(grid);
-    this.ground = this.mesh('city-ground', layGround(grid), looks.ground);
+    const own = plan.built?.();
+    this.ground = this.mesh('city-ground', own?.ground ?? layGround(grid), looks.ground);
     this.ground.receiveShadows = true;
     for (const name of FACADE_NAMES) {
       const walls = raiseWalls(plan.towers, name);
       if (walls) this.towers.push(this.mesh(`facade-${name}`, walls, looks.facades[name]));
     }
     const { trim, posts, boards, glows } = dressStreets(grid, plan.towers, seeded(1893));
-    this.towers.push(this.mesh('city-trim', trim.build(), looks.built));
-    for (const [name, shape] of [['rail', buildRail(grid)], ['posts', posts]] as const) {
+    if (own) {
+      trim.add(own.rest);
+      glows.push(...own.glows);
+    }
+    if (trim.triangles > 0) this.towers.push(this.mesh('city-trim', trim.build(), looks.built));
+    for (const [name, shape] of [['rail', grid.elevated ? buildRail(grid) : null], ['posts', posts], ['solid', own?.solid]] as const) {
+      if (!shape || shape.triangles === 0) continue;
       const mesh = this.mesh(name, shape.build(), looks.built);
       mesh.receiveShadows = true;
       this.casters.push(mesh);
     }
-    this.boards = this.mesh('boards', boards, looks.boards);
-    this.lenses = this.mesh('lenses', lenses(this.signals), looks.lenses);
-    if (plan.ways) {
-      this.works = new Works(scene, looks);
+    if (boards.indices?.length) this.boards = this.mesh('boards', boards, looks.boards);
+    if (this.signals.length > 0) this.lenses = this.mesh('lenses', lenses(this.signals), looks.lenses);
+    if (plan.place) {
+      this.works = new Works(scene, plan.place, looks);
       this.casters.push(...this.works.casters);
     }
     this.halos = new Halos(scene, glows, ROOM);
@@ -100,13 +106,17 @@ export class CityView {
 
   /** What shows in puddles. */
   get reflected(): AbstractMesh[] {
-    return [...this.towers, ...this.casters, this.boards, this.lenses, ...(this.works?.reflected.filter((m) => !this.works?.casters.includes(m as Mesh)) ?? []), this.halos.mesh];
+    return [...this.towers, ...this.casters, ...this.single, ...(this.works?.reflected.filter((m) => !this.works?.casters.includes(m as Mesh)) ?? []), this.halos.mesh];
+  }
+
+  private get single(): Mesh[] {
+    return [this.boards, this.lenses].filter((m) => m !== null);
   }
 
   /** Which lamp is lit for traffic along each street. */
   signal(lit: Record<Axis, Light>): void {
     const key = lit.x + lit.z;
-    if (key === this.shown) return;
+    if (key === this.shown || !this.lenses) return;
     this.shown = key;
     const colors = new Float32Array(this.lenses.getTotalVertices() * 4);
     let at = 0;
@@ -128,7 +138,7 @@ export class CityView {
   dispose(): void {
     this.halos.dispose();
     this.works?.dispose();
-    for (const m of [this.ground, this.boards, this.lenses, ...this.towers, ...this.casters]) m.dispose();
+    for (const m of [this.ground, ...this.single, ...this.towers, ...this.casters]) m.dispose();
   }
 
   private mesh(name: string, data: VertexData, material: Material): Mesh {

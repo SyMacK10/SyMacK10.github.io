@@ -13,6 +13,7 @@ const { avenue: A, street: S, curbX, curbZ, curb } = STREETS;
 
 /** Where people wait for the bus: x and z. On the first avenue only. */
 export const SHELTERS: [number, number][] = [[-curbX - 1.5, 27], [curbX + 1.5, -24]];
+export const sheltersIn = (grid: Grid): [number, number][] => (grid.elevated ? SHELTERS : []);
 
 /** Beyond the crossing, as seen by who waits in front of it. */
 const AT_CROSSING: SignalPost[] = [
@@ -34,7 +35,7 @@ export interface Lamp {
 /** Lamps along the avenues, and along side streets without the railway, which has smaller ones of its own. `walked`: only where anyone can walk. */
 export function lampPosts(grid: Grid, walked = false): Lamp[] {
   const out: Lamp[] = [];
-  const { streets, avenues, play } = grid;
+  const { streets, avenues, play, elevated } = grid;
   const end = ends(grid);
   const last = streets[streets.length - 1];
   for (const ax of avenues) {
@@ -50,7 +51,7 @@ export function lampPosts(grid: Grid, walked = false): Lamp[] {
       });
     }
   }
-  for (const sz of streets.slice(1)) {
+  for (const sz of elevated ? streets.slice(1) : streets) {
     for (const side of [-1, 1]) {
       for (let x = end.west + (side > 0 ? 4 : 16); x < end.east; x += 24) if (offLine(avenues, x) > A + 2 && !isBarred(grid, 'x', sz, side, x)) out.push({ x, z: sz + side * (curbZ + 0.55), yaw: side * (Math.PI / 2) });
     }

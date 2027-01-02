@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { PLACES } from '../city/places';
 import { DISTRICTS, LAB, type ModifierDef } from '../data';
 import { MENU_PROMPTS } from '../input/bindings';
 import type { Day, Outcome } from '../run/Day';
@@ -105,7 +106,11 @@ export class RunScreens {
         setText(this.pickHint, run.menu.rerolls > 0 ? `${hints.pick}. ${hints.reroll} (${run.menu.rerolls} left)` : hints.pick);
         break;
       case 'tier': {
-        const { run: across } = this.game;
+        const { run: across, escape } = this.game;
+        if (escape) {
+          this.fill(escape, () => this.tierBody.replaceChildren(node('small', escape.where.name), node('h2', 'You are through'), ...escape.ending.map((line) => node('p', line))));
+          setText(this.tierHint, `Next: ${PLACES[escape.where.next ?? '']?.name}. ${hints.next}`);
+        }
         if (!across) break;
         const { reward } = across;
         this.fill(reward.power, () => {

@@ -14,7 +14,7 @@ import type { WakeScene } from './WakeScene';
 
 /**
  * `prologue`: the walk before the first day. `wake`: the scene at the start of the day. `pick`: choosing a modifier. `tier`: a boss is down and
- * the power grows. `over`: the result. `lab`: spending fragments before the next day.
+ * the power grows, or the day goes on in another place. `over`: the result. `lab`: spending fragments before the next day.
  */
 export type Phase = 'prologue' | 'wake' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
 export type Outcome = 'captured' | 'escaped';
@@ -329,6 +329,12 @@ export abstract class Day {
       return;
     }
     this.game.setTier(this.game.tier + 1);
+    this.turnPage();
+  }
+
+  /** Something to read before it goes on elsewhere. */
+  protected turnPage(): void {
+    this.guard = SCREEN_GUARD;
     this.phase = 'tier';
   }
 
