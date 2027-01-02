@@ -97,6 +97,7 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
   const act = (dt: number): void => {
     const { day, run, player, grab } = game;
     if (!day) return;
+    const gravity = game.tree === 'gravity';
     const exit = choose();
     // Not on the stairs, and not up there either.
     if (player.position.y < 2 && Vector3.Distance(player.position, climb[0]) > 5) rung = 0;
@@ -105,7 +106,7 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     const through = exit !== null && !exit.way.pays && away?.by === 'foot' ? Vector3.FromArray(away.mark) : null;
     device.held.clear();
     device.look.x = device.look.y = 0;
-    if (day.phase === 'pick' || day.phase === 'tier') {
+    if (day.phase === 'pick' || day.phase === 'tier' || day.phase === 'tree') {
       device.move.x = device.move.y = 0;
       if (Math.random() < 0.05) device.held.add('confirm');
       return;
@@ -117,8 +118,8 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
     if (boss instanceof Warden && boss.broken && finish(boss)) return;
     const enemies: Entity[] = [...game.director.list].filter((e) => e.alive && !e.held);
     if (boss instanceof Warden) enemies.push(boss);
-    if (game.tier > 1 && Math.random() < 0.004 && enemies.some((e) => Vector3.Distance(e.position, p) < 6)) device.held.add('ability2');
-    if (game.tier > 3 && Math.random() < 0.004 && enemies.length > 2) device.held.add('ability4');
+    if (gravity && game.tier > 1 && Math.random() < 0.004 && enemies.some((e) => Vector3.Distance(e.position, p) < 6)) device.held.add('ability2');
+    if (gravity && game.tier > 3 && Math.random() < 0.004 && enemies.length > 2) device.held.add('ability4');
     const near = enemies.filter((e) => Vector3.Distance(e.position, p) < 18 && clear(e.center));
     near.sort((a, b) => Vector3.Distance(a.position, p) - Vector3.Distance(b.position, p));
     const lock = (exit?.locks ?? run?.gate?.locks)?.find((l) => l.alive && Vector3.Distance(l.position, p) < 26 && clear(l.position));
@@ -149,7 +150,8 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       return;
     }
 
-    if (game.suppressed) {
+    // Fists work everywhere.
+    if (game.suppressed && game.tree !== 'time') {
       // Nothing works in here: get out.
       const from = enemies.filter((e) => e.type === 'suppressor' || e === boss).sort((a, b) => Vector3.Distance(a.position, p) - Vector3.Distance(b.position, p))[0];
       if (from) {
@@ -163,6 +165,18 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
         push(out.subtract(p));
         return;
       }
+    }
+
+    if (!gravity) {
+      const main = boss instanceof Controller && !boss.open ? near.find((e) => boss.links.includes(e as never)) : near.find((e) => e === boss);
+      const close = near.filter((e) => Vector3.Distance(e.position, p) < 11).length;
+      const target: Entity | undefined = (close < 3 ? main : near[0]) ?? (lock && close < 3 ? lock : near[0]) ?? lock;
+      if (target) (game.tree === 'time' ? strike : blaze)(target, close);
+      else {
+        steer(goal().add(new Vector3(0, 1.5, 0)), dt);
+        walk(goal(), dt);
+      }
+      return;
     }
 
     if (grab.held) {
@@ -203,8 +217,48 @@ export function createBot({ game, device }: TestGame, { turn = 4, sloppy = 0.03,
       walk(goal(), dt);
     }
 
-    /** Pull the broken Warden loose, then throw it over the side. */
+    /** In close, and at it; slow when there are many, still when there are too many. */
+    function strike(target: Entity, close: number): void {
+      const far = Vector3.Distance(target.center, p);
+      if (steer(target.center, dt) < 0.4 && far < 10) device.held.add('grab');
+      if (far > 7) walk(target.kind === 'enemy' ? target.position : goal(), dt);
+      else {
+        device.move.x = device.move.y = 0;
+        weave();
+      }
+      if (game.tier > 1 && (close > 2 || player.health < 50) && (game.tempo.active || game.tempo.ready > 0.5)) device.held.add('ability2');
+      if (game.tier > 2 && close > 0 && Math.random() < 0.01) device.held.add('jump').add('ability3');
+      if (game.tier > 3 && close > 3 && !game.stop.active && Math.random() < 0.05) device.held.add('ability4');
+    }
+
+    /** From a distance, one element after another. */
+    function blaze(target: Entity, close: number): void {
+      if (steer(target.center, dt) < 0.09) device.held.add('grab');
+      walk(target.kind === 'enemy' ? null : goal(), dt);
+      weave();
+      if (Math.random() < 0.006) device.held.add('turn');
+      if (game.tier > 1 && target.kind === 'enemy' && Math.random() < 0.05) device.held.add('ability2');
+      if (game.tier > 2 && close > 2 && Math.random() < 0.01) device.held.add('jump').add('ability3');
+      if (game.tier > 3 && close > 2 && Math.random() < 0.02) device.held.add('ability4');
+    }
+
+    /** What ends the Warden depends on the powers. */
     function finish(warden: Warden): boolean {
+      if (!gravity) {
+        const far = Vector3.Distance(warden.position, player.position);
+        steer(warden.center, dt);
+        walk(far > (game.tree === 'time' ? 7 : 16) || !clear(warden.center) ? warden.position : null, dt);
+        if (game.tree === 'time') {
+          if (game.tempo.active || game.tempo.ready > 0.6) device.held.add('ability2');
+          if (game.tempo.active) device.held.add('grab');
+          return true;
+        }
+        const wants = game.ground.wet(warden) ? 'storm' : 'water';
+        if (game.attunement.now !== wants) {
+          if (Math.random() < 0.2) device.held.add('turn');
+        } else device.held.add('grab');
+        return true;
+      }
       if (grab.held === warden) {
         held += dt;
         const side = Math.sign(warden.position.x || 1);

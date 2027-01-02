@@ -136,10 +136,12 @@ export class Traffic {
       const wish = BUMPER + Math.max(0, v * HEADWAY + (v * v) / (2 * Math.sqrt(PULL * COMFORT)));
       const a = Math.max(-HARDEST, PULL * (1 - (v / d.pace) ** 4 - (wish / room) ** 2));
       d.car.braking = a < -0.6 || (v < 0.3 && a < 0.4);
-      d.car.speed = Math.max(0, v + a * dt);
-      d.s += d.car.speed * dt;
+      // Time may run slower where it is.
+      const t = dt * d.car.pace;
+      d.car.speed = Math.max(0, v + a * t);
+      d.s += d.car.speed * t;
       d.car.drive(this.place(d.lane, d.s));
-      if (d.car.speed > 2) this.strike(d, road.loose);
+      if (d.car.speed * d.car.pace > 2) this.strike(d, road.loose);
     }
     for (let i = drivers.length - 1; i >= 0; i--) {
       if (drivers[i].s < drivers[i].lane.to) continue;
@@ -222,7 +224,7 @@ export class Traffic {
     let room = Infinity;
     for (const o of drivers) {
       if (o.s <= s) continue;
-      room = Math.min(room, o.s - o.car.length / 2 - nose + Math.max(0, o.car.speed ** 2 - 1) / (2 * HARDEST) + o.car.speed * 0.6);
+      room = Math.min(room, o.s - o.car.length / 2 - nose + Math.max(0, (o.car.speed * o.car.pace) ** 2 - 1) / (2 * HARDEST) + o.car.speed * o.car.pace * 0.6);
     }
     const { light, left } = this.signals.state(lane.axis);
     const line = this.line(lane, nose, -1);
@@ -246,7 +248,7 @@ export class Traffic {
     };
     const fling = (side: number, out: number, up: number, on: number) =>
       lane.axis === 'z' ? new Vector3(side * out, up, lane.way * on) : new Vector3(lane.way * on, up, side * out);
-    const hard = Math.min(1, car.speed / 11);
+    const hard = Math.min(1, (car.speed * car.pace) / 11);
     const { minX, maxX, minZ, maxZ } = this.grid.play;
     if (at.x < minX - 14 || at.x > maxX + 14 || at.z < minZ - 14 || at.z > maxZ + 14) return;
     for (const e of loose) {

@@ -35,6 +35,16 @@ const THROW_GRACE = 0.35;
 /** A thrown body counts as a projectile until it slows down or this runs out. */
 const THROWN_TIME = 4;
 
+const spin = new Vector3();
+
+/** Everything a body does, this much faster. */
+export function rescale(body: PhysicsBody, k: number): void {
+  body.getLinearVelocityToRef(spin);
+  body.setLinearVelocity(spin.scaleInPlace(k));
+  body.getAngularVelocityToRef(spin);
+  body.setAngularVelocity(spin.scaleInPlace(k));
+}
+
 export class Entity {
   readonly kind: EntityKind;
   readonly type: string;
@@ -52,6 +62,8 @@ export class Entity {
   power = 1;
   /** Things that may happen once per throw and already have. */
   readonly spent = new Set<string>();
+  /** How fast time runs for it, where it does not run everywhere alike. */
+  pace = 1;
   /** Velocity before the latest physics step; contacts are resolved by the time we hear of them. */
   readonly lastVelocity = Vector3.Zero();
 
@@ -66,6 +78,7 @@ export class Entity {
   private curveTimer = 0;
   private readonly curve = Vector3.Zero();
   private readonly tmp = new Vector3();
+  private readonly tmp2 = new Vector3();
 
   constructor(
     protected readonly physics: PhysicsWorld,
@@ -155,6 +168,25 @@ export class Entity {
     return out;
   }
 
+  /** As it would be if time ran for it as it does elsewhere. */
+  ownVelocity(out = this.tmp): Vector3 {
+    return this.velocity(out).scaleInPlace(1 / this.pace);
+  }
+
+  setOwnVelocity(v: Vector3): void {
+    this.body.setLinearVelocity(this.pace === 1 ? v : v.scaleToRef(this.pace, this.tmp2));
+  }
+
+  /** Time slows down or speeds up around it: the same path, at another speed. */
+  setPace(pace: number): void {
+    if (pace === this.pace) return;
+    const k = pace / this.pace;
+    this.pace = pace;
+    if (!Number.isFinite(this.mass) || this.body.getMotionType() !== PhysicsMotionType.DYNAMIC) return;
+    rescale(this.body, k);
+    if (!this.held) this.body.setGravityFactor(pace * pace);
+  }
+
   /** Returns true if this hit was fatal. */
   damage(amount: number): boolean {
     if (amount <= 0 || this.health <= 0) return false;
@@ -178,14 +210,14 @@ export class Entity {
   onReleased(): void {
     this.held = false;
     this.graceTimer = THROW_GRACE;
-    this.body.setGravityFactor(1);
+    this.body.setGravityFactor(this.pace * this.pace);
     this.body.setAngularDamping(this.angularDamping);
   }
 
   launch(velocity: Vector3, curve: Vector3, curveTime: number): void {
     this.spent.clear();
     this.body.setLinearDamping(0);
-    this.body.setLinearVelocity(velocity);
+    this.setOwnVelocity(velocity);
     this.thrownTimer = THROWN_TIME;
     this.curve.copyFrom(curve);
     this.curveTimer = curveTime;
@@ -202,8 +234,8 @@ export class Entity {
     if (this.curveTimer > 0) {
       const step = Math.min(dt, this.curveTimer);
       this.curveTimer -= dt;
-      const v = this.velocity();
-      this.body.setLinearVelocity(v.addInPlaceFromFloats(this.curve.x * step, this.curve.y * step, this.curve.z * step));
+      const v = this.ownVelocity();
+      this.setOwnVelocity(v.addInPlaceFromFloats(this.curve.x * step, this.curve.y * step, this.curve.z * step));
     }
     if (this.graceTimer > 0 && !this.held) {
       this.graceTimer -= dt;
@@ -211,7 +243,7 @@ export class Entity {
     }
     if (this.thrownTimer > 0) {
       this.thrownTimer -= dt;
-      if (this.thrownTimer <= 0 || this.velocity().lengthSquared() < 1) {
+      if (this.thrownTimer <= 0 || this.ownVelocity().lengthSquared() < 1) {
         this.thrownTimer = 0;
         this.body.setLinearDamping(0.02);
         if (this.graceTimer <= 0 && !this.held) this.setLayer(this.layer);

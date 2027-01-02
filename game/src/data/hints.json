@@ -13,5 +13,18 @@
   "riot": "Riot shields stop what you throw. Pull the shield away first",
   "burst": "Tap {ability2} to shove. Hold it to build a shield of debris",
   "hover": "Hold {jump} in the air to hover",
-  "singularity": "Press {ability4} to tear everything loose. Press it again to let it all fly"
+  "singularity": "Press {ability4} to tear everything loose. Press it again to let it all fly",
+  "strike": "Hold {grab} to close in on whoever you aim at, and strike",
+  "strikeLocks": "Strike the red locks to break them",
+  "shields": "A shield takes your blows from the front. Get behind it, or keep hitting until it comes off",
+  "tempo": "Hold {ability2} to slow the world down. Tap it to leave a field of slow time",
+  "dash": "Press {jump} again in the air to dash. They shoot at where you were",
+  "stop": "Press {ability4} to stop time",
+  "bolt": "Hold {grab} to throw fire. It goes on burning where it lands",
+  "boltLocks": "Bolts break the red locks",
+  "cast": "Press {ability2} to let it all out at the reticle",
+  "surge": "Press {jump} again in the air to be thrown up",
+  "turn": "Press {turn} for your other elements",
+  "react": "Water carries storm from one to the next. Fire and water make steam, fire and storm make fire that walks",
+  "cataclysm": "Press {ability4} for all of it at once"
 }

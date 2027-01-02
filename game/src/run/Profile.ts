@@ -1,4 +1,4 @@
-import { LAB, STORY, type LabDef } from '../data';
+import { LAB, STORY, TREE_IDS, type LabDef, type TreeId } from '../data';
 
 const KEY = 'grab-and-launch.profile';
 
@@ -12,9 +12,11 @@ interface Saved {
   scenes: number;
   /** Things that have happened to the player before, and so can be seen coming. */
   known: string[];
+  /** The powers chosen last. */
+  tree: TreeId;
 }
 
-const FRESH: Saved = { fragments: 0, levels: {}, runs: 0, captures: 0, escapes: 0, scenes: 0, known: [] };
+const FRESH: Saved = { fragments: 0, levels: {}, runs: 0, captures: 0, escapes: 0, scenes: 0, known: [], tree: 'gravity' };
 
 /** What is left when the day starts over: fragments, what they bought, and memories. */
 export class Profile {
@@ -41,6 +43,15 @@ export class Profile {
 
   get escapes(): number {
     return this.data.escapes;
+  }
+
+  get tree(): TreeId {
+    return this.data.tree;
+  }
+
+  set tree(tree: TreeId) {
+    this.data.tree = tree;
+    this.save();
   }
 
   level(id: string): number {
@@ -136,6 +147,7 @@ function read(store: Storage | undefined): Partial<Saved> {
       escapes: count(raw.escapes),
       scenes: count(raw.scenes),
       known: Array.isArray(raw.known) ? raw.known.filter((k) => typeof k === 'string') : [],
+      tree: TREE_IDS.find((t) => t === raw.tree) ?? 'gravity',
     };
   } catch {
     return {};

@@ -32,6 +32,8 @@ export class Projectiles {
   /** Shots dodged through go back where they came from. */
   reflect = false;
   onFire: ((from: Vector3) => void) | undefined;
+  /** How fast time runs at a point. */
+  paceAt: (p: Vector3) => number = () => 1;
   /** A shot went through the player in the middle of a dodge. */
   onDodged: (() => void) | undefined;
   private readonly live: Shot[] = [];
@@ -65,10 +67,11 @@ export class Projectiles {
     this.onFire?.(from);
   }
 
-  update(dt: number, player: Player): void {
+  update(step: number, player: Player): void {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const shot = this.live[i];
       const from = shot.mesh.position;
+      const dt = step * this.paceAt(from);
       shot.velocity.scaleToRef(dt, this.next).addInPlace(from);
       const hit = this.physics.raycast(from, this.next, shot.returned ? RETURNED : FIRED);
       const end = hit ? hit.point : this.next;

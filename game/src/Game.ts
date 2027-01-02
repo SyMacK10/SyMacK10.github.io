@@ -1,23 +1,35 @@
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
-import { AbilitySlots, type AbilityContext } from './abilities/Ability';
+import { AbilitySlots, type Ability, type AbilityContext } from './abilities/Ability';
+import { Attunement } from './abilities/Attunement';
+import { BoltAbility } from './abilities/BoltAbility';
 import { BurstAbility } from './abilities/BurstAbility';
+import { CastAbility } from './abilities/CastAbility';
+import { CataclysmAbility } from './abilities/CataclysmAbility';
+import { DashAbility } from './abilities/DashAbility';
 import { GrabAbility } from './abilities/GrabAbility';
 import { HoverAbility } from './abilities/HoverAbility';
 import { SingularityAbility } from './abilities/SingularityAbility';
+import { StopAbility } from './abilities/StopAbility';
+import { StrikeAbility } from './abilities/StrikeAbility';
+import { SurgeAbility } from './abilities/SurgeAbility';
+import { TempoAbility } from './abilities/TempoAbility';
 import { findNearestToReticle } from './abilities/targeting';
 import { Cast } from './assets/Cast';
 import type { Pack } from './assets/Pack';
 import { CameraRig } from './camera/CameraRig';
 import { Beams } from './combat/Beams';
 import { Blasts } from './combat/Blasts';
+import { Bolts } from './combat/Bolts';
 import { Fields } from './combat/Fields';
+import { Ground } from './combat/Ground';
 import { Telegraphs } from './combat/Telegraphs';
 import { EventBus, type GameEvents } from './core/events';
 import { clamp, vec3, wrapAngle } from './core/math';
 import { seeded } from './core/random';
 import type { Tuning } from './core/tuning';
-import { DISTRICTS, ENEMIES, PLAYER, POWERS, PROPS, type Theme } from './data';
+import { DISTRICTS, ENEMIES, PLAYER, PROPS, TOP_TIER, TREES, type Theme, type TreeId } from './data';
 import { Boss } from './entities/Boss';
 import { Cargo } from './entities/Cargo';
 import { createProp, propBounds } from './entities/createProp';
@@ -78,6 +90,8 @@ export interface GameOptions {
   profile?: Profile;
   /** Teach the controls as they are needed, and begin the very first run with the walk before it. */
   guided?: boolean;
+  /** Ask at the start of each day which of the power trees it is to be. */
+  choice?: boolean;
 }
 
 /** The whole simulation. Knows nothing about the DOM, so tests run it headless. */
@@ -95,18 +109,29 @@ export class Game {
   readonly telegraphs: Telegraphs;
   readonly beams: Beams;
   readonly fields: Fields;
+  /** Places where time crawls. */
+  readonly lulls: Fields;
+  readonly ground: Ground;
+  readonly bolts: Bolts;
   readonly profile: Profile;
   readonly abilities = new AbilitySlots();
   readonly grab: GrabAbility;
   readonly burst: BurstAbility;
   readonly hover: HoverAbility;
   readonly singularity: SingularityAbility;
+  readonly strike: StrikeAbility;
+  readonly tempo: TempoAbility;
+  readonly stop: StopAbility;
+  readonly cataclysm: CataclysmAbility;
+  readonly attunement = new Attunement();
   readonly modifiers: Modifiers;
   readonly lockOn: LockOn;
   /** Null unless the game is guided. */
   readonly coach: Coach | null;
   level: Level;
-  /** How far up the power tree, from 1. */
+  /** Whose powers the player has. */
+  tree: TreeId = 'gravity';
+  /** How far up that tree, from 1. */
   tier = 1;
   /** A day across the districts. Null in a test room and in the city. */
   run: Run | null = null;
@@ -134,6 +159,8 @@ export class Game {
   private readonly scenery: SceneryModels;
   private readonly impacts: ImpactSystem;
   private readonly feel: Feel;
+  /** The four of each tree, first to last tier. */
+  private readonly powers: Record<TreeId, Ability[]>;
   private readonly idle = new InputManager([]);
   private layout: DistrictLayout | null = null;
   private random = seeded(1);
@@ -185,6 +212,10 @@ export class Game {
     this.telegraphs.onAdd = (ground, kind) => this.events.emit('warning', { point: ground.clone(), memory: kind === 'memory' });
     this.beams = new Beams(scene);
     this.fields = new Fields(scene);
+    this.lulls = new Fields(scene, TIME, 'lull');
+    this.bolts = new Bolts(scene, this.physics);
+    const hit = (e: Entity, amount: number) => this.hit(e, amount);
+    this.ground = new Ground(this.physics, this.entities, this.player, this.blasts, this.beams, this.events, hit, (id) => this.modifiers.has(id));
     this.director = new EnemyDirector(
       this.physics,
       this.views,
@@ -196,9 +227,10 @@ export class Game {
       this.telegraphs,
       this.beams,
       this.fields,
-      (e, amount) => this.hit(e, amount),
+      hit,
       this.events,
     );
+    this.director.hides = (p) => this.ground.hides(p);
     this.impacts = new ImpactSystem(this.physics, this.entities, this.events, (e, amount, impact) =>
       this.onImpact(e, amount, impact.impulse, impact.other),
     );
@@ -217,7 +249,13 @@ export class Game {
       beams: this.beams,
       has: (id) => this.modifiers.has(id),
       spawnProp: (type, position) => this.spawnProp(type, position),
-      hit: (e, amount) => this.hit(e, amount),
+      lulls: this.lulls,
+      ground: this.ground,
+      bolts: this.bolts,
+      hit,
+      get blocked() {
+        return game.suppressed;
+      },
       get locked() {
         return game.lockOn.target;
       },
@@ -229,6 +267,17 @@ export class Game {
     this.burst = new BurstAbility(context, this.grab);
     this.hover = new HoverAbility(context);
     this.singularity = new SingularityAbility(context);
+    this.strike = new StrikeAbility(context);
+    this.tempo = new TempoAbility(context);
+    this.stop = new StopAbility(context);
+    this.cataclysm = new CataclysmAbility(context, this.attunement);
+    const element = this.attunement;
+    this.powers = {
+      gravity: [this.grab, this.burst, this.hover, this.singularity],
+      time: [this.strike, this.tempo, new DashAbility(context), this.stop],
+      elements: [new BoltAbility(context, element), new CastAbility(context, element), new SurgeAbility(context, element), this.cataclysm],
+    };
+    this.projectiles.paceAt = (p) => this.tempo.paceAt(p);
     this.modifiers = new Modifiers(this);
     this.lockOn = new LockOn(this);
     this.coach = options.guided ? new Coach(this) : null;
@@ -237,14 +286,27 @@ export class Game {
 
   /** Every tier adds to those before it. */
   setTier(tier: number): void {
-    this.tier = clamp(tier, 1, POWERS.length);
-    const { maxLift, hands } = POWERS[this.tier - 1];
+    this.tier = clamp(tier, 1, TOP_TIER);
+    const { maxLift = 0, hands = 1 } = TREES.gravity.tiers[this.tier - 1];
     this.grab.maxLift = maxLift;
     this.grab.hands = hands;
-    [this.grab, this.burst, this.hover, this.singularity].forEach((ability, i) => {
+    // One element with the first two tiers, another with each that follows.
+    this.attunement.learn(this.tier - 1);
+    this.powers[this.tree].forEach((ability, i) => {
       const wanted = i < this.tier ? ability : null;
       if (this.abilities.get(i) !== wanted) this.abilities.equip(i, wanted);
     });
+  }
+
+  /** Other powers than before, as far up as the player has come. */
+  setTree(tree: TreeId): void {
+    this.tree = tree;
+    this.setTier(this.tier);
+  }
+
+  /** Whether a day begins with a choice between the trees. */
+  get choosy(): boolean {
+    return this.options.choice === true;
   }
 
   /** What kind of place this is, for light and sky. */
@@ -294,7 +356,7 @@ export class Game {
     const { day } = this;
     if (day && day.phase !== 'play' && day.phase !== 'prologue') {
       day.updateMenu(dt);
-      if (day.phase === 'wake') {
+      if (day.phase === 'wake' || day.phase === 'tree') {
         for (const entity of this.entities.all) entity.updateView(dt);
         this.life?.show();
       }
@@ -302,8 +364,10 @@ export class Game {
       return;
     }
     if (this.input.pressed('lock') && day?.phase !== 'prologue') this.lockOn.toggle();
+    if (this.tree === 'elements' && day?.phase !== 'prologue') this.attune();
     this.applyLook(dt);
-    if (this.feel.update(dt)) {
+    // While the world stands still there is nothing to stop.
+    if (this.feel.update(dt) && this.player.world > 0) {
       // Hit-stop: the world freezes but the view stays live. Edges wait for the next step.
       this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
     } else {
@@ -331,6 +395,8 @@ export class Game {
     this.run = this.escape = null;
     this.clear();
     this.modifiers.clear();
+    this.stop.refill();
+    this.cataclysm.refill();
     this.resets++;
     if (this.room) {
       if (this.home && this.room !== this.home) {
@@ -454,6 +520,10 @@ export class Game {
     this.blasts.clear();
     this.telegraphs.clear();
     this.fields.clear();
+    this.tempo.clear();
+    this.lulls.clear();
+    this.ground.clear();
+    this.bolts.clear();
     this.beams.clear();
     this.entities.clear();
     this.feel.clear();
@@ -495,7 +565,7 @@ export class Game {
     }
     this.camera.update(1, player, this.tuning.get('cameraDistance'));
     // Let everyone find their feet before they are looked at.
-    if (this.day?.phase === 'wake') this.settle();
+    if (this.day?.phase === 'wake' || this.day?.phase === 'tree') this.settle();
   }
 
   private people(): Crowd {
@@ -528,27 +598,51 @@ export class Game {
     // Before the powers there is only walking.
     this.idle.move.x = this.input.move.x * (prologue?.pace ?? 0);
     this.idle.move.y = this.input.move.y * (prologue?.pace ?? 0);
-    this.beams.begin();
+    const { player } = this;
+    // The world's own time: slower than the player's, or none at all.
+    const world = this.stop.active ? 0 : this.tempo.world;
+    player.world = world;
+    if (world > 0) this.beams.begin();
     this.modifiers.update(dt);
-    this.player.update(dt, input, this.camera.yaw, this.camera.pitch);
-    this.camera.update(dt, this.player, this.tuning.get('cameraDistance'));
-    this.fields.update(dt);
+    player.update(dt, input, this.camera.yaw, this.camera.pitch);
+    this.camera.update(dt, player, this.tuning.get('cameraDistance'));
+    this.fields.update(dt * world);
+    this.lulls.update(dt);
     this.abilities.update(dt, input, this.suppressed);
+    this.coach?.update(dt);
+    if (world > 0) this.turn(dt * world);
+  }
+
+  /** Everything but the player. */
+  private turn(dt: number): void {
+    const { tempo } = this;
     this.day?.update(dt);
     this.life?.update(dt);
-    this.coach?.update(dt);
     this.director.update(dt);
+    const lull = tempo.lulls.length > 0;
     for (const entity of [...this.entities.all]) {
-      entity.update(dt);
+      if (lull || entity.pace !== 1) entity.setPace(steady(entity, tempo.paceAt(entity.center)));
+      entity.update(dt * entity.pace);
       if (entity.kind === 'prop' && entity.position.y < ABYSS && !entity.held) this.entities.remove(entity);
     }
     this.impacts.beforeStep();
     this.physics.step(dt);
     this.impacts.afterStep();
     this.projectiles.update(dt, this.player);
+    this.bolts.update(dt);
     this.telegraphs.update(dt);
     this.blasts.update(dt);
+    this.ground.update(dt);
     this.beams.end();
+  }
+
+  /** The next element, or the one with that number. */
+  private attune(): void {
+    const { input, attunement } = this;
+    const before = attunement.now;
+    if (input.pressed('turn')) attunement.turn();
+    for (const [i, action] of (['choose1', 'choose2', 'choose3'] as const).entries()) if (input.pressed(action)) attunement.choose(i);
+    if (attunement.now !== before) this.events.emit('attune', { element: attunement.now });
   }
 
   private onImpact(e: Entity, amount: number, impulse: number, other: Entity | undefined): void {
@@ -598,14 +692,15 @@ export class Game {
     this.camera.look(out.x, out.y, dt);
   }
 
-  /** While carrying, help aim at enemies and locks; empty-handed, at anything that can be lifted. */
+  /** While carrying, help aim at enemies and locks; empty-handed, at anything that can be lifted. Other powers have no use for furniture. */
   private assistTarget(): AssistTarget | null {
-    const { camera, grab } = this;
+    const { camera, grab, tree } = this;
+    const aims = grab.held !== null || tree !== 'gravity';
     const candidates = [...this.entities.all].filter(
       (e) =>
         e.alive &&
         !e.held &&
-        (e.kind === 'enemy' || (grab.held ? armoured(e) : grab.canLift(e))),
+        (e.kind === 'enemy' || (aims ? armoured(e) : grab.canLift(e))),
     );
     const hit = findNearestToReticle(
       candidates,
@@ -613,7 +708,7 @@ export class Game {
         origin: camera.position,
         direction: camera.forward,
         player: this.player.position,
-        range: grab.held ? ASSIST_RANGE : this.tuning.get('grabRange'),
+        range: tree === 'time' ? STRIKE_RANGE : aims ? ASSIST_RANGE : this.tuning.get('grabRange'),
         cone: ASSIST_CONE,
       },
       this.physics,
@@ -627,6 +722,13 @@ export class Game {
     };
   }
 }
+
+/** The colour of slow time. */
+const TIME = new Color3(0.38, 0.88, 1);
+const STRIKE_RANGE = 13;
+/** The great ones are slowed, but never as good as stopped. */
+const STEADY = 0.5;
+const steady = (e: Entity, pace: number): number => (e instanceof Boss || e instanceof Warden ? Math.max(STEADY, pace) : pace);
 
 /** What each level of a lab upgrade is worth. */
 const HEALTH_STEP = 15;

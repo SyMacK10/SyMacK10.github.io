@@ -114,7 +114,7 @@ export class Controller extends Boss {
     const x = (position.x - p.x) / range;
     const z = (position.z - p.z) / range;
     const pull = clamp((preferredRange - range) / 4, -1, 1);
-    const v = this.velocity(this.v);
+    const v = this.ownVelocity(this.v);
     const wx = (x * pull + z * 0.45 * this.side) * def.moveSpeed;
     const wz = (z * pull - x * 0.45 * this.side) * def.moveSpeed;
     const step = def.acceleration * dt;
@@ -122,7 +122,7 @@ export class Controller extends Boss {
     v.z += clamp(wz - v.z, -step, step);
     const height = hover + Math.sin(this.time * 1.4) * 0.3;
     v.y += clamp(clamp((height - position.y) * 2.5, -4, 4) - v.y, -step * 2, step * 2);
-    this.body.setLinearVelocity(v);
+    this.setOwnVelocity(v);
     this.turn(this.faceYaw);
     const ahead = position.add(new Vector3(v.x, 0, v.z).scaleInPlace(0.6));
     if (Math.random() < dt * 5 && this.physics.raycast(position, ahead, Layer.World | Layer.Post)) this.side = -this.side;
@@ -148,7 +148,7 @@ export function dropShell(
   ctx: EnemyContext,
   shell: { radius: number; windup: number; damage: number; spread: number },
 ): void {
-  const { position, velocity } = ctx.player;
+  const { seen: position, velocity } = ctx.player;
   const lead = shell.windup * 0.5;
   const jitter = () => (Math.random() - 0.5) * 2 * shell.spread;
   const p = new Vector3(position.x + velocity.x * lead + jitter(), position.y + 0.5, position.z + velocity.z * lead + jitter());

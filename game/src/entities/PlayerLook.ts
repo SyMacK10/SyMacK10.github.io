@@ -32,6 +32,16 @@ export class PlayerLook {
     this.view.animator.overlay('cast', { restart: true });
   }
 
+  /** One blow of many: left, right, and now and then with everything. */
+  strike(count: number): void {
+    const heavy = count % 5 === 0;
+    this.view.animator.overlay(heavy ? 'slam' : count % 2 ? 'bash' : 'cast', { restart: true, speed: heavy ? 2 : 2.6 });
+  }
+
+  throwOne(right: boolean): void {
+    this.view.animator.overlay(right ? 'cast' : 'shoot', { restart: true, speed: 1.9 });
+  }
+
   /** For the scene at the start of a run: flat on the ground, then getting up. */
   lie(dt: number, rising: boolean): void {
     const { animator } = this.view;

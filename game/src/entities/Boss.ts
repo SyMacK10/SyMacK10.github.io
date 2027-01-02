@@ -19,6 +19,9 @@ export abstract class Boss extends Enemy {
     return 1;
   }
 
+  /** It takes more than that. */
+  override flinch(): void {}
+
   override get liftable(): boolean {
     return false;
   }

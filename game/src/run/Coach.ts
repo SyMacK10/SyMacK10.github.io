@@ -1,5 +1,5 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { HINTS, type HintId } from '../data';
+import { HINTS, type HintId, type TreeId } from '../data';
 import type { Entity } from '../entities/Entity';
 import type { Game } from '../Game';
 
@@ -44,26 +44,44 @@ export class Coach {
       this.seen.add('grab');
       if (entity.kind === 'enemy') this.seen.add('people');
     });
-    events.on('singularity', () => this.seen.add('singularity'));
+    for (const event of ['singularity', 'strike', 'dash', 'bolt', 'attune', 'cataclysm'] as const) events.on(event, () => this.seen.add(event));
+    events.on('tempo', () => this.seen.add('tempo'));
+    events.on('timestop', () => this.seen.add('stop'));
+    events.on('reaction', () => this.seen.add('react'));
 
     const run = () => game.day;
     const walking = () => run()?.phase === 'prologue';
     const fighting = () => run()?.phase === 'play' && !run()?.settled;
     const knows = (id: HintId) => game.profile.knows(key(id));
+    /** In a fight, with these powers and this far up. */
+    const has = (tree: TreeId, tier = 1) => fighting() && game.tree === tree && game.tier >= tier;
     this.lessons = [
       { id: 'move', when: walking, done: () => this.walked > 1.5 },
       { id: 'look', when: walking, done: () => this.turned > 0.5 },
-      { id: 'grab', when: () => fighting() && !grab.held, done: () => this.seen.has('grab'), point: () => this.nearest() },
+      { id: 'grab', when: () => has('gravity') && !grab.held, done: () => this.seen.has('grab'), point: () => this.nearest() },
       { id: 'throw', when: () => fighting() && grab.held !== null, done: () => this.seen.has('throw') },
       { id: 'dodge', when: () => fighting() && player.health < player.maxHealth * 0.9, done: () => this.seen.has('dodge'), most: 12 },
-      { id: 'locks', when: () => fighting() && knows('throw') && (run()?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
-      { id: 'burst', when: () => fighting() && game.tier >= 2, done: () => this.seen.has('shove') || game.burst.active, most: 14 },
-      { id: 'hover', when: () => fighting() && game.tier >= 3, done: () => player.hover !== null, most: 14 },
-      { id: 'singularity', when: () => fighting() && game.tier >= 4, done: () => this.seen.has('singularity'), most: 14 },
-      { id: 'riot', when: () => fighting() && this.near('riot') },
+      { id: 'strike', when: () => has('time'), done: () => this.seen.has('strike'), most: 20 },
+      { id: 'bolt', when: () => has('elements'), done: () => this.seen.has('bolt'), most: 20 },
+      { id: 'strikeLocks', when: () => has('time') && knows('strike') && (run()?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
+      { id: 'boltLocks', when: () => has('elements') && knows('bolt') && (run()?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
+      { id: 'locks', when: () => has('gravity') && knows('throw') && (run()?.locksLeft ?? 0) > 0, done: () => this.seen.has('gate'), most: 10 },
+      { id: 'burst', when: () => has('gravity', 2), done: () => this.seen.has('shove') || game.burst.active, most: 14 },
+      { id: 'hover', when: () => has('gravity', 3), done: () => player.hover !== null, most: 14 },
+      { id: 'singularity', when: () => has('gravity', 4), done: () => this.seen.has('singularity'), most: 14 },
+      { id: 'tempo', when: () => has('time', 2), done: () => this.seen.has('tempo'), most: 14 },
+      { id: 'dash', when: () => has('time', 3), done: () => this.seen.has('dash'), most: 14 },
+      { id: 'stop', when: () => has('time', 4), done: () => this.seen.has('stop'), most: 14 },
+      { id: 'cast', when: () => has('elements', 2), done: () => game.tree === 'elements' && game.tier >= 2 && game.abilities.get(1)?.ready !== 1, most: 14 },
+      { id: 'surge', when: () => has('elements', 3), done: () => player.dashing && game.tree === 'elements', most: 14 },
+      { id: 'turn', when: () => has('elements', 3), done: () => this.seen.has('attune'), most: 14 },
+      { id: 'react', when: () => has('elements', 4) && knows('turn'), done: () => this.seen.has('react') },
+      { id: 'cataclysm', when: () => has('elements', 4), done: () => this.seen.has('cataclysm'), most: 14 },
+      { id: 'riot', when: () => has('gravity') && this.near('riot') },
+      { id: 'shields', when: () => has('time') && this.near('riot') },
       { id: 'hurt', when: () => fighting() && player.health < player.maxHealth * HURT },
-      { id: 'heavy', when: () => fighting() && grab.target?.weight !== undefined && !grab.canLift(grab.target) && !grab.held },
-      { id: 'people', when: () => fighting() && knows('locks') && grab.target?.kind === 'enemy', done: () => this.seen.has('people'), most: READ },
+      { id: 'heavy', when: () => has('gravity') && grab.target?.weight !== undefined && !grab.canLift(grab.target) && !grab.held },
+      { id: 'people', when: () => has('gravity') && knows('locks') && grab.target?.kind === 'enemy', done: () => this.seen.has('people'), most: READ },
       { id: 'heat', when: () => fighting() && (run()?.heat.value ?? 0) > WARM },
       { id: 'lock', when: () => fighting() && (game.run?.stage ?? 0) > 0, done: () => game.lockOn.target !== null, most: 10 },
     ];

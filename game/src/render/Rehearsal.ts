@@ -40,7 +40,7 @@ export class Rehearsal {
 
   /** Everything on stage at once, near the eye. A change of quality can come in the middle of a fight, which goes on as before. */
   private bringOut(): () => void {
-    const { scene, views, player, camera, beams, telegraphs, fields, projectiles } = this.game;
+    const { scene, views, player, camera, beams, telegraphs, fields, lulls, bolts, projectiles } = this.game;
     const crowd = this.game.life?.crowd;
     const at = camera.position.add(camera.forward.scale(4));
     const aside = at.add(new Vector3(1, 0, 0));
@@ -55,6 +55,9 @@ export class Rehearsal {
     telegraphs.add(at, 1, 1, nothing);
     beams.show(at, aside, 0.05, 'aim');
     fields.set(this, at, at.y, 1);
+    lulls.set(this, at, at.y, 1);
+    bolts.throw('fire', at, Vector3.Zero());
+    bolts.throw('water', at, Vector3.Zero());
 
     this.game.life?.cover(true);
 
@@ -69,6 +72,8 @@ export class Rehearsal {
       telegraphs.takeBack();
       beams.clear();
       fields.drop(this);
+      lulls.drop(this);
+      bolts.takeBack(2);
       crowd?.hide();
       this.game.life?.show();
       projectiles.onFire = onFire;

@@ -1,12 +1,11 @@
 import type { Game } from '../Game';
 import { PLACES } from '../city/places';
-import { DISTRICTS, LAB, type ModifierDef } from '../data';
+import { DISTRICTS, LAB, TREE_IDS, TREES, type ModifierDef, type TreeId } from '../data';
 import { MENU_PROMPTS } from '../input/bindings';
 import type { Day, Outcome } from '../run/Day';
 import { el, setText } from './dom';
 
 const TITLES: Record<Outcome, string> = { captured: 'Captured', escaped: 'You made it out' };
-const TREES = { gravity: 'Gravity', shared: 'Any power' };
 
 /** An element without an id, for anything there is more than one of. */
 function node(tag: string, text = ''): HTMLElement {
@@ -24,6 +23,9 @@ export class RunScreens {
   private readonly pick: HTMLDivElement;
   private readonly cards: HTMLDivElement;
   private readonly pickHint: HTMLDivElement;
+  private readonly tree: HTMLDivElement;
+  private readonly trees: HTMLElement[];
+  private readonly treeHint: HTMLDivElement;
   private readonly tier: HTMLDivElement;
   private readonly tierBody: HTMLDivElement;
   private readonly tierHint: HTMLDivElement;
@@ -52,6 +54,13 @@ export class RunScreens {
     this.pick.append(node('h2', 'Take one'));
     this.cards = el('div', 'cards', this.pick);
     this.pickHint = el('div', 'pick-hint', this.pick);
+
+    this.tree = el('div', 'tree', root);
+    this.tree.append(node('h2', 'What is it this time?'));
+    const row = el('div', 'trees', this.tree);
+    this.trees = TREE_IDS.map(treeCard);
+    row.append(...this.trees);
+    this.treeHint = el('div', 'tree-hint', this.tree);
 
     this.tier = el('div', 'tier', root);
     this.tierBody = el('div', 'tier-body', this.tier);
@@ -84,7 +93,7 @@ export class RunScreens {
   update(): void {
     const { day: run, input } = this.game;
     for (const [screen, phase] of [
-      [this.pick, 'pick'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
+      [this.pick, 'pick'], [this.tree, 'tree'], [this.tier, 'tier'], [this.over, 'over'], [this.lab, 'lab'],
     ] as const) {
       screen.hidden = run?.phase !== phase;
     }
@@ -100,6 +109,10 @@ export class RunScreens {
     const hints = MENU_PROMPTS[input.device];
     setText(this.skip, run.phase === 'wake' ? hints.skip : '');
     switch (run.phase) {
+      case 'tree':
+        this.trees.forEach((c, i) => c.toggleAttribute('data-on', i === run.trees.at));
+        setText(this.treeHint, hints.pick);
+        break;
       case 'pick':
         this.fill(run.menu.options, () => this.cards.replaceChildren(...run.menu.options.map(card)));
         [...this.cards.children].forEach((c, i) => c.toggleAttribute('data-on', i === run.menu.highlight));
@@ -177,9 +190,20 @@ export class RunScreens {
   }
 }
 
+/** One of the trees, with everything it will ever do. */
+function treeCard(id: TreeId): HTMLElement {
+  const { name, verb, text, tiers } = TREES[id];
+  const c = node('section');
+  c.dataset.tree = id;
+  const list = node('ol');
+  list.append(...tiers.map((t) => node('li', t.name)));
+  c.append(node('small', verb), node('h3', name), node('p', text), list);
+  return c;
+}
+
 function card(m: ModifierDef): HTMLElement {
   const c = node('section');
   c.dataset.tree = m.tree;
-  c.append(node('small', TREES[m.tree]), node('h3', m.name), node('p', m.text));
+  c.append(node('small', m.tree === 'shared' ? 'Any power' : TREES[m.tree].name), node('h3', m.name), node('p', m.text));
   return c;
 }

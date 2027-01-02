@@ -26,7 +26,7 @@ export class Drone extends Enemy {
     } else if (!ctx.flow.direction(position, wish)) wish.setAll(0);
     if (this.windup > 0) wish.scaleInPlace(0.2);
 
-    const v = this.velocity(this.v);
+    const v = this.ownVelocity(this.v);
     const speed = wish.length() > 1 ? def.moveSpeed / wish.length() : def.moveSpeed;
     const step = def.acceleration * dt;
     v.x += clamp(wish.x * speed - v.x, -step, step);
@@ -38,7 +38,7 @@ export class Drone extends Enemy {
     const floor = ctx.flow.floorAt(position) ?? 0;
     const height = Math.max(floor, player.y - 1) + hover + Math.sin(this.time * 2 + this.bob) * 0.25 + (blocked ? 3 : 0);
     v.y += clamp(clamp((height - position.y) * 3, -5, 5) - v.y, -step * 2, step * 2);
-    this.body.setLinearVelocity(v);
+    this.setOwnVelocity(v);
     this.turn(this.faceYaw);
 
     if (this.windup > 0) {

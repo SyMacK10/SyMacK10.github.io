@@ -80,6 +80,9 @@ export class CityLife {
       events.on('blast', ({ point }) => walkers.scare(point, 34)),
       events.on('shot', ({ point }) => walkers.scare(point)),
       events.on('shove', ({ point }) => walkers.scare(point)),
+      events.on('strike', ({ point }) => walkers.scare(point, 14)),
+      events.on('spill', ({ point }) => walkers.scare(point, 16)),
+      events.on('cataclysm', ({ point }) => walkers.scare(point, 40)),
       events.on('singularity', ({ point }) => walkers.scare(point, 34)),
       events.on('grab', ({ entity }) => walkers.scare(entity.position, 11)),
       events.on('impact', ({ thrown, speed, point }) => {

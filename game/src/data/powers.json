@@ -1,6 +1,35 @@
-[
-  { "name": "Grab and launch", "verb": "grab", "maxLift": 170, "hands": 1, "text": "Hold to lift one light body. Release to launch it at the reticle." },
-  { "name": "Burst", "verb": "burst", "maxLift": 170, "hands": 1, "text": "Tap to shove whatever is in front of you. Hold to wrap yourself in debris that stops shots, then release it as a ring blast." },
-  { "name": "Hover", "verb": "hover", "maxLift": 1500, "hands": 3, "text": "Hold jump in the air to hover. You now lift three bodies at once, riot units and parked cars included." },
-  { "name": "Singularity", "verb": "singularity", "maxLift": 1000000, "hands": 3, "text": "Fly freely while everything near your reticle is torn loose, then launch all of it. Nothing is too heavy to lift any more." }
-]
+{
+  "gravity": {
+    "name": "Gravity",
+    "verb": "Move enemies",
+    "text": "Lift people and furniture, and launch them at whatever is in your way.",
+    "tiers": [
+      { "name": "Grab and launch", "maxLift": 170, "hands": 1, "text": "Hold to lift one light body. Release to launch it at the reticle." },
+      { "name": "Burst", "maxLift": 170, "hands": 1, "text": "Tap to shove whatever is in front of you. Hold to wrap yourself in debris that stops shots, then release it as a ring blast." },
+      { "name": "Hover", "maxLift": 1500, "hands": 3, "text": "Hold jump in the air to hover. You now lift three bodies at once, riot units and parked cars included." },
+      { "name": "Singularity", "maxLift": 1000000, "hands": 3, "text": "Fly freely while everything near your reticle is torn loose, then launch all of it. Nothing is too heavy to lift any more." }
+    ]
+  },
+  "time": {
+    "name": "Time",
+    "verb": "Move yourself",
+    "text": "Be quicker than the world. Close in, hit first, and be gone before they shoot.",
+    "tiers": [
+      { "name": "Rapid strikes", "text": "Hold to close in on whoever is at the reticle and strike faster than they can follow. Every fifth blow sends them flying." },
+      { "name": "Slow time", "text": "Hold to slow the world around you. Tap to leave a field in which time crawls." },
+      { "name": "Dash", "text": "Press jump again in the air and be somewhere else. They go on shooting at where you were." },
+      { "name": "Time stop", "text": "Nothing moves but you. What you do to them meanwhile happens to them afterwards." }
+    ]
+  },
+  "elements": {
+    "name": "Elements",
+    "verb": "Change the ground",
+    "text": "Set the street on fire, flood it, charge it. What lies on the ground does the work.",
+    "tiers": [
+      { "name": "Bolt", "text": "Hold to throw fire. Some of it stays where it lands and goes on burning." },
+      { "name": "Cast", "text": "An eruption where the reticle is, and a wide patch of it left behind." },
+      { "name": "Surge", "text": "Press jump again in the air: the element throws you up, and everyone below off their feet. You now have water too. Fire and water make steam that nobody can see into." },
+      { "name": "Cataclysm", "text": "All of it, across the whole block. You now have storm too: it runs through water from one to the next, and makes fire walk." }
+    ]
+  }
+}

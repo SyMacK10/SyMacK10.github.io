@@ -3,6 +3,7 @@ import type { Random } from '../core/random';
 import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Entity } from '../entities/Entity';
+import { Warden } from '../entities/Warden';
 import type { Game } from '../Game';
 import { Day, FRAGMENTS, WIND_DOWN, type Mark } from '../run/Day';
 import { Heat } from '../run/Heat';
@@ -96,7 +97,7 @@ export class Escape extends Day {
     if (loop && again) {
       this.wake = new WakeScene(game, game.profile.scene);
       this.phase = 'wake';
-    }
+    } else if (!before) this.dawn();
   }
 
   override dispose(): void {
@@ -129,7 +130,8 @@ export class Escape extends Day {
 
   override get objective(): string {
     if (this.settled) return '';
-    const { called, here } = this;
+    const { called, here, boss } = this;
+    if (boss instanceof Warden && boss.broken) return this.finisher(boss);
     const { away, find } = this.where;
     if (called) {
       if (away.by === 'foot') {
@@ -196,7 +198,7 @@ export class Escape extends Day {
     }
     const { warden } = this;
     if (!warden) return;
-    warden.think(dt, game.director);
+    warden.think(dt * warden.pace, game.director);
     // Until it is thrown into the river, if this is where it stands and fights.
     if (warden.broken && warden !== this.boss) warden.leave();
     if (warden.fallen && warden === this.boss) this.beaten();

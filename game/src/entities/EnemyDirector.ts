@@ -30,6 +30,7 @@ export class EnemyDirector implements EnemyContext {
   onCall: ((count: number, below: number) => boolean) | undefined;
   /** Closed doors and the like. */
   barriers: () => readonly OrientedBox[] = () => [];
+  hides: (p: Vector3) => boolean = () => false;
   /** Reinforcements appear this far up: at the roofs, or just under the ceiling. */
   dropHeight = 15;
   /** In a large place, only what is this near the player matters for finding the way. */
@@ -114,7 +115,7 @@ export class EnemyDirector implements EnemyContext {
       this.flow.compute(this.player.position, this.reach * 1.5);
     }
     for (const enemy of [...this.enemies]) {
-      enemy.think(dt, this);
+      enemy.think(dt * enemy.pace, this);
       // Over the edge.
       if (enemy.position.y < -10 && enemy.alive) this.hit(enemy, Infinity);
       if (enemy.expired || enemy.disposed) this.remove(enemy);

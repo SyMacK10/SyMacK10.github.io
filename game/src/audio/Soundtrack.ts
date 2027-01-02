@@ -58,7 +58,10 @@ export class Soundtrack {
     events.on('blast', ({ point, color, radius }) => {
       const gain = lerp(0.6, 1, clamp01(radius / 7));
       if (color === 'gravity') at('implosion', point, gain);
+      else if (color === 'time') at('slow', point, gain, 1.3);
+      else if (color === 'water') at('splash', point, 2 * gain, 0.55);
       else at('blast', point, gain);
+      if (color === 'storm') at('zap', point, gain, 0.5);
       if (radius > 4.5) at('boom', point, gain);
     });
     events.on('thud', ({ point, strength }) => {
@@ -83,6 +86,25 @@ export class Soundtrack {
       own(on ? 'open' : 'boom', 1, on ? 0.7 : 1);
       if (!on) own('shove', 1, 0.7);
     });
+    events.on('strike', ({ point, heavy }) => {
+      at('strike', point, heavy ? 1 : 0.7, heavy ? 0.7 : 1);
+      own('swish', heavy ? 1 : 0.7);
+    });
+    events.on('dash', () => own('dash'));
+    events.on('tempo', ({ on }) => own('slow', 1, on ? 1 : 1.7));
+    events.on('lull', ({ point }) => at('slow', point));
+    events.on('timestop', ({ on }) => own(on ? 'stop' : 'go'));
+    events.on('rewind', () => own('stop', 1, 1.6));
+    events.on('bolt', ({ element }) => own(element === 'fire' ? 'flame' : element === 'water' ? 'splash' : 'zap'));
+    events.on('spill', ({ point, element }) => at(element === 'fire' ? 'flame' : element === 'water' ? 'splash' : 'zap', point, 0.6, 1.2));
+    events.on('reaction', ({ point, kind }) => {
+      at(kind === 'shock' ? 'zap' : kind === 'steam' ? 'hiss' : 'blast', point, 1, kind === 'shock' ? 0.55 : 0.8);
+    });
+    events.on('cataclysm', () => {
+      own('stop', 1, 1.3);
+      own('boom');
+    });
+    events.on('attune', () => own('attune'));
     events.on('train', ({ x, at: where }) => {
       const point = where ?? new Vector3(x, 1, player.position.z + 6);
       at('horn', point);
@@ -99,7 +121,8 @@ export class Soundtrack {
     const { game, music, mixer } = this;
     const { day: run, player } = game;
     const { paused } = game;
-    mixer.muffle(paused && run !== null && run.time > 0);
+    // In a menu, and when the world drags or stands still.
+    mixer.muffle(paused ? run !== null && run.time > 0 : game.stop.active || game.tempo.active);
     this.follow();
     music.intensity = paused ? Math.min(0.1, this.intensity()) : this.intensity();
     music.update();
@@ -123,7 +146,7 @@ export class Soundtrack {
 
   /** What changes with the phase of the run. */
   private follow(): void {
-    const { run } = this.game;
+    const { day: run } = this.game;
     const phase = run?.phase ?? 'play';
     // The title has the chords; the walk to work only the street.
     this.music.play(phase === 'prologue' && !this.game.paused ? null : SCORES[this.game.theme]);
@@ -139,7 +162,7 @@ export class Soundtrack {
   }
 
   private intensity(): number {
-    const { run, director, player } = this.game;
+    const { day: run, director, player } = this.game;
     if (!run) return 0.4;
     if (run.phase !== 'play' || run.settled) return 0;
     if (run.boss) return 1;

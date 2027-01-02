@@ -7,7 +7,10 @@ import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuil
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { BlastColor } from '../core/events';
+import type { Element } from '../combat/Ground';
 import type { Game } from '../Game';
+import { Afterimages } from './Afterimages';
+import { GroundLook } from './GroundLook';
 
 const MAX = 700;
 const GRAVITY = 14;
@@ -16,10 +19,15 @@ const PALETTE = {
   gravity: [new Color3(0.68, 0.42, 1), new Color3(0.85, 0.7, 1), new Color3(0.45, 0.25, 0.95)],
   fire: [new Color3(1, 0.75, 0.2), new Color3(1, 0.42, 0.12), new Color3(0.35, 0.33, 0.35)],
   dust: [new Color3(0.82, 0.8, 0.77), new Color3(0.68, 0.67, 0.66)],
+  time: [new Color3(0.38, 0.88, 1), new Color3(0.8, 0.97, 1), new Color3(0.2, 0.6, 0.95)],
+  water: [new Color3(0.5, 0.74, 0.95), new Color3(0.82, 0.92, 1), new Color3(0.28, 0.5, 0.78)],
+  storm: [new Color3(0.8, 0.9, 1), new Color3(1, 1, 1), new Color3(0.5, 0.62, 1)],
   spark: [new Color3(1, 0.92, 0.6), new Color3(1, 1, 1)],
   red: [new Color3(0.85, 0.2, 0.18), new Color3(0.95, 0.95, 0.97)],
 } satisfies Record<string, Color3[]>;
 type Tone = keyof typeof PALETTE;
+
+const TONES: Record<Element, Tone> = { fire: 'fire', water: 'water', storm: 'storm' };
 
 interface Shard {
   p: Vector3;
@@ -47,11 +55,13 @@ export class Effects {
   private readonly matrices = new Float32Array(MAX * 16);
   private readonly colors = new Float32Array(MAX * 4);
   private readonly bursts: Burst[] = [];
-  private readonly spare: Record<BlastColor, Mesh[]> = { fire: [], gravity: [], dust: [] };
+  private readonly spare: Record<BlastColor, Mesh[]> = { fire: [], gravity: [], dust: [], time: [], water: [], storm: [] };
   private readonly materials: Record<BlastColor, StandardMaterial>;
   private trail = 0;
   private readonly orb: Mesh;
   private readonly core: Mesh;
+  private readonly ground: GroundLook;
+  private readonly images: Afterimages;
 
   constructor(private readonly game: Game) {
     const { scene, events } = game;
@@ -71,7 +81,9 @@ export class Effects {
       b.transparencyMode = Material.MATERIAL_ALPHABLEND;
       return b;
     };
-    this.materials = { fire: blast('fire'), gravity: blast('gravity'), dust: blast('dust') };
+    this.materials = { fire: blast('fire'), gravity: blast('gravity'), dust: blast('dust'), time: blast('time'), water: blast('water'), storm: blast('storm') };
+    this.ground = new GroundLook(game);
+    this.images = new Afterimages(game);
 
     // The singularity: a dark heart in a violet shell.
     const heart = new StandardMaterial('singularity', scene);
@@ -112,6 +124,29 @@ export class Effects {
       this.burst(e.point, 6, 'gravity');
       this.spray(e.point, 'gravity', 40, e.on ? 6 : 16, 0.2);
     });
+    events.on('strike', (e) => {
+      this.spray(e.point, 'time', e.heavy ? 18 : 7, e.heavy ? 8 : 4.5, e.heavy ? 0.12 : 0.08);
+      if (e.heavy) this.burst(e.point, 1.1, 'time');
+    });
+    events.on('dash', (e) => this.spray(e.from, 'time', 16, 4, 0.1));
+    events.on('lull', (e) => this.burst(e.point, e.radius, 'time'));
+    events.on('tempo', (e) => e.on && this.burst(game.player.position, 2.4, 'time'));
+    events.on('timestop', (e) => {
+      this.burst(e.point, e.on ? 16 : 7, 'time');
+      this.spray(e.point, 'time', 40, 11, 0.12);
+    });
+    events.on('rewind', (e) => {
+      for (const at of [e.from, e.to]) this.burst(at, 3, 'time');
+    });
+    events.on('bolt', (e) => this.spray(e.point, TONES[e.element], 3, 2.5, 0.08));
+    events.on('spill', (e) => this.spray(e.point, TONES[e.element], e.element === 'water' ? 5 : 9, 4, 0.1));
+    events.on('splash', (e) => e.kind === 'water' && this.spray(e.point, 'water', 8 + e.radius * 4, 2 + e.radius, 0.12));
+    events.on('reaction', (e) => {
+      if (e.kind === 'steam') this.spray(e.point, 'dust', 20, 4, 0.26);
+      else this.burst(e.point, e.kind === 'shock' ? 2.2 : e.radius, e.kind === 'shock' ? 'storm' : 'fire');
+      if (e.kind === 'shock') this.spray(e.point, 'storm', 22, 9, 0.09);
+    });
+    events.on('cataclysm', (e) => this.burst(e.point, 12, 'storm'));
     events.on('gate', (e) => this.spray(e.point, 'red', 26, 7, 0.2));
     events.on('death', (e) => {
       if (!e.entity) return;
@@ -122,6 +157,7 @@ export class Effects {
 
   /** One blast of each colour, kept for later. */
   rehearse(): void {
+    this.images.rehearse();
     for (const color of Object.keys(this.spare) as BlastColor[]) {
       if (this.spare[color].length > 0) continue;
       const mesh = this.sphere(color);
@@ -130,8 +166,12 @@ export class Effects {
     }
   }
 
-  update(dt: number): void {
+  update(time: number): void {
     if (this.game.paused || (this.game.day && this.game.day.phase !== 'play')) return;
+    this.images.update(time);
+    // In the world's own time: when that stands still, so do sparks in mid-air.
+    const dt = time * this.game.player.world;
+    this.ground.update(dt);
     this.trails(dt);
     const { singularity } = this.game;
     for (const mesh of [this.core, this.orb]) {
@@ -180,7 +220,15 @@ export class Effects {
     this.trail += dt;
     if (this.trail < 0.03) return;
     this.trail = 0;
-    const { grab, entities, modifiers, player, singularity } = this.game;
+    const { grab, entities, modifiers, player, singularity, bolts, ground } = this.game;
+    for (const { kind, mesh } of bolts.live) this.emit(mesh.position.clone(), Vector3.Zero(), kind, kind === 'fire' ? 0.26 : 0.14, 0.3, 0.2);
+    for (const p of ground.patches) {
+      if (p.kind === 'water' || p.kind === 'steam' || Math.random() > 0.35) continue;
+      const a = Math.random() * 6.283;
+      const r = Math.random() * p.radius;
+      const at = new Vector3(p.at.x + Math.cos(a) * r, p.at.y + 0.2, p.at.z + Math.sin(a) * r);
+      this.emit(at, new Vector3(0, 2.2 + Math.random() * 2.4, 0), p.kind === 'storm' ? 'storm' : 'fire', 0.06, 0.6, 0);
+    }
     if (singularity.active) {
       for (let i = 0; i < 4; i++) {
         const a = Math.random() * 6.283;

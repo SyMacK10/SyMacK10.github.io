@@ -10,8 +10,8 @@ import { createGame, seedRandom } from './harness';
 
 const DT = 1 / 60;
 
-export async function visit(id: string, profile = new Profile()) {
-  const t = await createGame({ room: PLACES[id].layOut(), populate: true, profile });
+export async function visit(id: string, profile = new Profile(), choice = false) {
+  const t = await createGame({ room: PLACES[id].layOut(), populate: true, profile, choice });
   const { game, device } = t;
   const day = () => game.escape as NonNullable<typeof game.escape>;
   const exit = (way: string) => day().exits.find((e) => e.way.id === way) as Exit;

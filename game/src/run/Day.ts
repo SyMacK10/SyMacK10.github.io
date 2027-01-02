@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { draw, pickWeighted, type Random } from '../core/random';
-import { HEAT, MODIFIERS, POWERS, WARDEN } from '../data';
+import { HEAT, MODIFIERS, TOP_TIER, TREE_IDS, WARDEN } from '../data';
 import type { Boss } from '../entities/Boss';
 import { Enemy } from '../entities/Enemy';
 import type { Entity } from '../entities/Entity';
@@ -8,15 +8,17 @@ import { Warden } from '../entities/Warden';
 import type { Game } from '../Game';
 import type { Heat } from './Heat';
 import { Lab } from './Lab';
+import { Cursor } from './Cursor';
 import { PickMenu } from './PickMenu';
 import type { Prologue } from './Prologue';
 import type { WakeScene } from './WakeScene';
 
 /**
- * `prologue`: the walk before the first day. `wake`: the scene at the start of the day. `pick`: choosing a modifier. `tier`: a boss is down and
+ * `prologue`: the walk before the first day. `wake`: the scene at the start of the day. `tree`: choosing whose powers it is to be.
+ * `pick`: choosing a modifier. `tier`: a boss is down and
  * the power grows, or the day goes on in another place. `over`: the result. `lab`: spending fragments before the next day.
  */
-export type Phase = 'prologue' | 'wake' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
+export type Phase = 'prologue' | 'wake' | 'tree' | 'play' | 'pick' | 'tier' | 'over' | 'lab';
 export type Outcome = 'captured' | 'escaped';
 
 export interface Banner {
@@ -62,6 +64,8 @@ export abstract class Day {
   outcome: Outcome | null = null;
   heat!: Heat;
   readonly menu = new PickMenu();
+  /** Which of the trees is looked at. */
+  readonly trees = new Cursor('x');
   readonly lab: Lab;
   prologue: Prologue | null = null;
   wake: WakeScene | null = null;
@@ -136,8 +140,14 @@ export abstract class Day {
         if (!this.wake?.update(dt)) return;
         this.wake = null;
         this.game.profile.sceneSeen();
-        this.phase = 'play';
         this.game.camera.reset();
+        this.dawn();
+        break;
+      case 'tree':
+        if (!this.trees.update(dt, input)) return;
+        this.game.setTree(TREE_IDS[this.trees.at]);
+        this.game.profile.tree = this.game.tree;
+        this.phase = 'play';
         break;
       case 'pick':
         this.updatePick(dt);
@@ -159,6 +169,14 @@ export abstract class Day {
     }
   }
 
+  /** The day begins: with a choice, where there is one. */
+  protected dawn(): void {
+    this.phase = 'play';
+    if (!this.game.choosy) return;
+    this.trees.open(TREE_IDS.length, TREE_IDS.indexOf(this.game.profile.tree));
+    this.phase = 'tree';
+  }
+
   /** Call it a day: what was gathered is kept. */
   giveUp(): void {
     if (this.outcome) return;
@@ -173,7 +191,7 @@ export abstract class Day {
     if (this.warden) return this.warden;
     const { game } = this;
     const ground = at ?? this.openSpot(game.player.position, 9, 15);
-    this.warden = game.entities.add(new Warden(game.physics, game.views, WARDEN, ground, game.tier >= POWERS.length));
+    this.warden = game.entities.add(new Warden(game.physics, game.views, WARDEN, ground, game.tier >= TOP_TIER));
     game.profile.learn(WARDEN_SEEN);
     return this.warden;
   }
@@ -201,9 +219,9 @@ export abstract class Day {
   }
 
   private offer(): void {
-    const { modifiers, profile, tier } = this.game;
+    const { modifiers, profile, tier, tree } = this.game;
     const owned = modifiers.list;
-    const pool = MODIFIERS.filter((m) => !owned.includes(m) && profile.unlocked(m.volume) && tier >= (m.tier ?? 1));
+    const pool = MODIFIERS.filter((m) => (m.tree === 'shared' || m.tree === tree) && !owned.includes(m) && profile.unlocked(m.volume) && tier >= (m.tier ?? 1));
     // Other cards than those just turned down, as long as there are enough.
     const fresh = pool.filter((m) => !this.menu.options.includes(m));
     const count = 3 + profile.level('choice');
@@ -233,8 +251,28 @@ export abstract class Day {
   }
 
   protected dismissWarden(): void {
+    if (this.warden?.apart) this.scatter(this.warden.position);
     if (this.warden) this.game.entities.remove(this.warden);
     this.warden = null;
+  }
+
+  /** What is left of it flies about. */
+  private scatter(at: Vector3): void {
+    const { events } = this.game;
+    for (const [up, radius] of [[-1.5, 4], [0.5, 6], [2.5, 4]]) events.emit('blast', { point: at.add(new Vector3(0, up, 0)), radius, color: 'fire' });
+    events.emit('thud', { point: at.clone(), strength: 1 });
+  }
+
+  /** What is left to do about a Warden on its knees. */
+  protected finisher(warden: Warden): string {
+    switch (this.game.tree) {
+      case 'time':
+        return 'Slow time, and strike it apart';
+      case 'elements':
+        return 'Flood it, then strike it with storm';
+      default:
+        return warden.loose ? 'Throw it over the side' : 'Hold grab to tear it loose';
+    }
   }
 
   /** When nearly everything has been thrown away, more falls from above. */
@@ -259,8 +297,9 @@ export abstract class Day {
     return at;
   }
 
+  /** Only those who throw things need things to throw. */
   protected get needsStock(): boolean {
-    return true;
+    return this.game.tree === 'gravity';
   }
 
   /** Whether something lying here is still of use. */

@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Random } from '../core/random';
-import { DISTRICTS, POWERS, STORY } from '../data';
+import { DISTRICTS, STORY, TREES, type PowerDef } from '../data';
 import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Entity } from '../entities/Entity';
@@ -69,7 +69,7 @@ export class Run extends Day {
     if (this.settled || this.prologue) return '';
     const { boss } = this;
     if (this.segment.boss) {
-      if (boss instanceof Warden && boss.broken) return boss.loose ? 'Throw it off the bridge' : 'Hold grab to tear it loose';
+      if (boss instanceof Warden && boss.broken) return this.finisher(boss);
       return boss?.alive ? `Defeat the ${boss.info.name.replace(/^The /, '')}` : '';
     }
     const left = this.gate?.locksLeft ?? 0;
@@ -107,7 +107,7 @@ export class Run extends Day {
   }
 
   protected override get needsStock(): boolean {
-    return !this.gate?.open;
+    return super.needsStock && !this.gate?.open;
   }
 
   protected override landings(): Vector3[] {
@@ -133,8 +133,8 @@ export class Run extends Day {
   }
 
   /** What the tier screen is about. */
-  get reward(): { power: (typeof POWERS)[number]; log: string[] } {
-    return { power: POWERS[this.game.tier - 1], log: STORY.logs[this.district] ?? [] };
+  get reward(): { power: PowerDef; log: string[] } {
+    return { power: TREES[this.game.tree].tiers[this.game.tier - 1], log: STORY.logs[this.district] ?? [] };
   }
 
   /** Set up in a new district, whose level and props are already there. */
@@ -171,7 +171,7 @@ export class Run extends Day {
     if (district === 0 && this.loop) {
       this.wake = new WakeScene(game, game.profile.scene);
       this.phase = 'wake';
-    }
+    } else if (district === 0) this.dawn();
   }
 
   private faint(): void {
@@ -213,9 +213,10 @@ export class Run extends Day {
     for (const gate of this.gates) gate.update(dt);
     const { warden } = this;
     if (warden) {
-      warden.think(dt, game.director);
+      warden.think(dt * warden.pace, game.director);
       if (warden === this.boss) {
         if (warden.fallen && !this.outcome) this.end('escaped');
+        if (warden.apart) this.dismissWarden();
       } else {
         // The one that hunts gives up once it has been beaten down.
         if (warden.broken) warden.leave();

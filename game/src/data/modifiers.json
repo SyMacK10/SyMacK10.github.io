@@ -22,5 +22,21 @@
   { "id": "wind", "name": "Second wind", "tree": "shared", "text": "Once per district, a fatal hit leaves you standing and blows everything back.", "volume": 4 },
   { "id": "updraft", "name": "Updraft", "tree": "shared", "text": "Dodging in the air throws you upwards.", "volume": 4 },
   { "id": "breaker", "name": "Gate breaker", "tree": "shared", "text": "Each lock you break restores 15 health.", "volume": 4 },
-  { "id": "blink", "name": "Slow blink", "tree": "shared", "text": "Dodging through a shot slows the world for a moment.", "volume": 4 }
+  { "id": "blink", "name": "Slow blink", "tree": "shared", "text": "Dodging through a shot slows the world for a moment.", "volume": 4 },
+  { "id": "haste", "name": "After-image", "tree": "time", "text": "For two seconds after a dash you strike twice as fast.", "tier": 3 },
+  { "id": "deflect", "name": "Parry", "tree": "time", "text": "Every strike sends shots near you back at whoever fired them." },
+  { "id": "second", "name": "Second hand", "tree": "time", "text": "Each strike lands again half a second later, half as hard." },
+  { "id": "interest", "name": "Interest", "tree": "time", "text": "What you strike while time stands still is struck half as hard again when it goes on.", "tier": 4 },
+  { "id": "overtime", "name": "Overtime", "tree": "time", "text": "Takedowns give you back slowed time.", "tier": 2 },
+  { "id": "collapse", "name": "Collapse", "tree": "time", "text": "A slow field pulls everyone in and bursts when it ends.", "tier": 2 },
+  { "id": "devil", "name": "Dust devil", "tree": "time", "text": "Your dash leaves a whirlwind that throws people about.", "tier": 3 },
+  { "id": "rewind", "name": "Rewind", "tree": "time", "text": "Once per district, a fatal hit puts you back to where and how you were four seconds ago." },
+  { "id": "twin", "name": "Twin bolts", "tree": "elements", "text": "Every fourth bolt takes one of the next element with it.", "tier": 3 },
+  { "id": "rain", "name": "Overflow", "tree": "elements", "text": "A takedown makes your cast ready again at once.", "tier": 2 },
+  { "id": "ember", "name": "Ember", "tree": "elements", "text": "Whoever dies burning blows up." },
+  { "id": "wildfire", "name": "Wildfire", "tree": "elements", "text": "Fire on the ground spreads wider and burns longer." },
+  { "id": "conduct", "name": "Conductor", "tree": "elements", "text": "Chain shocks jump to anyone, wet or not, and farther.", "tier": 4 },
+  { "id": "bath", "name": "Steam bath", "tree": "elements", "text": "Standing in steam heals you.", "tier": 3 },
+  { "id": "slick", "name": "Slick", "tree": "elements", "text": "People who run into water fall over.", "tier": 3 },
+  { "id": "trail", "name": "Trail", "tree": "elements", "text": "Dodging leaves your element on the ground behind you." }
 ]

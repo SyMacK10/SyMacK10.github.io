@@ -43,6 +43,12 @@ export class Player {
   onMove: ((what: 'dodge' | 'jump' | 'land', speed: number) => void) | undefined;
   /** Multiplies run speed. */
   boost = 1;
+  /** How fast the world goes compared with the player; 0 while it stands still. */
+  world = 1;
+  /** A jump began in the latest step. */
+  jumped = false;
+  /** Where the player would like to go, as of the latest step. */
+  readonly wish = Vector3.Zero();
   /** Fastest fall allowed. */
   maxFall = Infinity;
 
@@ -63,6 +69,10 @@ export class Player {
   private unhurt = 0;
   private readonly safe = Vector3.Zero();
   private readonly shove = Vector3.Zero();
+  private dashTimer = 0;
+  private readonly dashVelocity = Vector3.Zero();
+  private decoyTimer = 0;
+  private readonly decoy = Vector3.Zero();
 
   constructor(
     views: ViewFactory,
@@ -120,7 +130,40 @@ export class Player {
   }
 
   get dodging(): boolean {
-    return this.dodgeTimer > 0;
+    return this.dodgeTimer > 0 || this.dashTimer > 0;
+  }
+
+  get dashing(): boolean {
+    return this.dashTimer > 0;
+  }
+
+  /** Where the others believe the player to be. */
+  get seen(): Vector3 {
+    return this.decoyTimer > 0 ? this.decoy : this.position;
+  }
+
+  /** Straight that way, up and down included, and nothing hits on the way. */
+  dash(direction: Vector3, speed: number, seconds: number): void {
+    this.dashVelocity.copyFrom(direction).scaleInPlace(speed);
+    this.dashTimer = seconds;
+    this.dodgeTimer = 0;
+    this.canSnap = false;
+  }
+
+  stopDash(): void {
+    if (this.dashTimer > 0) this.dashTimer = 1e-6;
+  }
+
+  /** They go on looking at where the player is now. */
+  leaveBehind(seconds: number): void {
+    this.decoy.copyFrom(this.position);
+    this.decoyTimer = seconds;
+  }
+
+  /** As it was a while ago. */
+  restore(position: Vector3, health: number): void {
+    this.teleport(position);
+    this.health = Math.min(this.maxHealth, Math.max(1, health));
   }
 
   /** Take a hit, and with it a push. Dodging avoids both. */
@@ -156,6 +199,9 @@ export class Player {
     this.carrying = false;
     this.boost = 1;
     this.maxFall = Infinity;
+    this.world = 1;
+    this.dashTimer = this.decoyTimer = 0;
+    this.jumped = false;
     this.hover = null;
     this.flying = false;
     this.airLift = false;
@@ -185,6 +231,12 @@ export class Player {
     const wishX = input.move.x * cos + input.move.y * sin;
     const wishZ = -input.move.x * sin + input.move.y * cos;
 
+    this.wish.set(wishX, 0, wishZ);
+    this.jumped = false;
+    this.decoyTimer = Math.max(0, this.decoyTimer - dt * this.world);
+    // What stands still cannot be pushed either.
+    this.controller.characterStrength = this.world > 0 ? def.pushStrength : 0;
+
     const support = this.controller.checkSupport(dt, DOWN);
     const rising = this.velocity.y > 0.5 && this.coyote <= 0;
     const wasFalling = this.grounded ? 0 : -this.velocity.y;
@@ -203,7 +255,7 @@ export class Player {
     }
 
     const v = this.velocity.copyFrom(this.controller.getVelocity());
-    const ground = support.averageSurfaceVelocity;
+    const ground = support.averageSurfaceVelocity.scale(this.world);
     if (this.grounded) v.subtractInPlace(ground);
 
     let lift = false;
@@ -222,7 +274,13 @@ export class Player {
 
     const runSpeed = def.runSpeed * this.boost;
     this.stagger -= dt;
-    if (this.dodgeTimer > 0) {
+    if (this.dashTimer > 0) {
+      this.dashTimer -= dt;
+      // At the end of it, no faster than on foot.
+      const over = this.dashTimer <= 0;
+      v.copyFrom(this.dashVelocity);
+      if (over) v.scaleInPlace(Math.min(1, runSpeed / Math.max(0.01, v.length())));
+    } else if (this.dodgeTimer > 0) {
       this.dodgeTimer -= dt;
       const speed = this.dodgeTimer > 0 ? def.dodgeSpeed : runSpeed;
       v.x = this.dodgeDirection.x * speed;
@@ -238,7 +296,10 @@ export class Player {
       v.z += dz * k;
     }
 
-    if (this.flying) {
+    if (this.dashTimer > 0) {
+      this.grounded = false;
+      this.canSnap = false;
+    } else if (this.flying) {
       const climb = wishFlight(input, pitch) * def.flySpeed;
       if (this.dodgeTimer <= 0) {
         const flat = def.flySpeed * (input.move.y > 0 ? Math.cos(pitch) : 1);
@@ -274,6 +335,7 @@ export class Player {
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       v.y = def.jumpSpeed;
       this.onMove?.('jump', def.jumpSpeed);
+      this.jumped = true;
       this.jumpBuffer = 0;
       this.coyote = 0;
       this.grounded = false;
@@ -312,7 +374,7 @@ export class Player {
   /** Once per rendered frame. */
   updateView(): void {
     const { velocity, yaw, grounded, carrying } = this;
-    const dodge = this.dodging ? Math.atan2(this.dodgeDirection.x, this.dodgeDirection.z) : null;
+    const dodge = this.dodgeTimer > 0 ? Math.atan2(this.dodgeDirection.x, this.dodgeDirection.z) : null;
     this.look.update({ vx: velocity.x, vz: velocity.z, yaw, grounded, dodge, carrying, down: !this.alive });
   }
 

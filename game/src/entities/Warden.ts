@@ -43,6 +43,8 @@ export class Warden extends Entity {
   /** Torn off its feet: from here on it is a very large prop. */
   loose = false;
   private free = false;
+  /** In pieces. */
+  apart = false;
   private budget = PER_SECOND;
   private sink = 0;
   private jolt = 0;
@@ -107,9 +109,9 @@ export class Warden extends Entity {
     return this.broken;
   }
 
-  /** Thrown over the side. */
+  /** Thrown over the side, or in pieces. */
   get fallen(): boolean {
-    return this.free && this.position.y < -9;
+    return this.apart || (this.free && this.position.y < -9);
   }
 
   override get liftable(): boolean {
@@ -135,6 +137,17 @@ export class Warden extends Entity {
   onPull(): void {
     this.jolt = 1;
     if (this.pulled >= 3) this.loose = true;
+  }
+
+  /** Work on it where it kneels: `share` of the three pulls. True when one more of them is done. */
+  rend(share: number): boolean {
+    if (!this.broken || this.free || this.apart) return false;
+    const before = Math.floor(this.pulled);
+    this.pulled = Math.min(3, this.pulled + share);
+    if (Math.floor(this.pulled) === before) return false;
+    this.jolt = 1;
+    this.apart = this.pulled >= 3;
+    return true;
   }
 
   override onGrabbed(): void {
@@ -286,7 +299,7 @@ export class Warden extends Entity {
   private mortar(ctx: EnemyContext): void {
     const { def } = this;
     this.mortarTimer = def.mortarCooldown;
-    const { position, velocity } = ctx.player;
+    const { seen: position, velocity } = ctx.player;
     // Lead the target a little: standing still and running straight are both bad ideas.
     const lead = def.mortarWindup * 0.6;
     const p = new Vector3(position.x + velocity.x * lead, position.y, position.z + velocity.z * lead);

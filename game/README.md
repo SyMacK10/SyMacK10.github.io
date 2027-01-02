@@ -1,6 +1,6 @@
 # Grab and Launch: The Long Day
 
-Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape a sealed city through four districts by throwing everything in it. Every capture resets the day; you keep what you remember.
+Third-person browser game on Babylon.js, Havok, TypeScript and Vite. Escape a sealed city through four districts by throwing everything in it, by being quicker than everyone in it, or by setting it on fire. Every capture resets the day; you keep what you remember.
 
 Where all of this is heading: [VISION.md](VISION.md).
 
@@ -13,13 +13,29 @@ npm test         # headless, against real Havok physics
 npm run build    # static files in dist/, works from any sub-path
 ```
 
+## Three kinds of power
+
+Each day starts with a choice. All three are open from the first run, and each fills the same four controls.
+
+| | Gravity: move enemies | Time: move yourself | Elements: change the ground |
+| --- | --- | --- | --- |
+| 1 | Grab and launch | Rapid strikes: close in and hit, every fifth blow sends them flying | Bolt: fire, water or storm, and some of it stays where it lands |
+| 2 | Burst | Slow time around you, or leave a field of it | Cast: an eruption at the reticle |
+| 3 | Hover | Dash in the air; they shoot at where you were | Surge: thrown up, everyone below off their feet. Adds water |
+| 4 | Singularity | Time stop | Cataclysm across the block. Adds storm |
+| The Warden | Tear it loose, throw it over the side | Slow time, strike it apart | Flood it, strike it with storm, three times |
+
+- **Water and storm** run from one to the next as a chain shock. **Fire and water** make steam nobody sees into. **Fire and storm** make fire that walks after people.
+- **Suppressor fields** stop every power. Fists still work in them, more weakly.
+- **Cards** belong to one tree or to all of them. Only those that fit are offered.
+
 ## A run
 
 1. Four districts: downtown, the underground, the rail yard, the bridge. Each is three of four blocks in random order, then a boss.
-2. Each block ends at a gate held by two red locks. Only thrown bodies break them.
+2. Each block ends at a gate held by two red locks. Thrown bodies, blows and bolts break them; bullets do not.
 3. Past the first two gates of a district: choose one of three modifiers and get 35 health back.
-4. Each boss before the bridge gives the next power: burst, then hover and heavier lifting, then singularity.
-5. Heat rises with time and takedowns and brings more enemies. At 100 the Warden comes and cannot be hurt until the last fight, where it has to be broken, torn loose and thrown off the bridge.
+4. Each boss before the bridge gives the next of your four powers.
+5. Heat rises with time and takedowns and brings more enemies. At 100 the Warden comes and cannot be hurt until the last fight, where it has to be broken and then finished in the way of your powers.
 6. At zero health the day starts over with a story scene. Fragments, spent in the lab, buy health, dodges, rerolls and twelve more modifiers.
 
 **Remembered dangers.** Each block has something that goes wrong at a set time. The first time there is about half a second of warning. Once it has happened to you, a violet mark shows it four seconds ahead.
@@ -29,7 +45,7 @@ npm run build    # static files in dist/, works from any sub-path
 | Downtown | Riot Captain | Make him charge into something solid |
 | The Underground | Drone Controller | Take down the linked drones; he falls |
 | Rail yard | Suppressor Commander | Powers fail inside his field. Throw from outside it, or drop a container on him |
-| The bridge | The Warden | Break it, pull it loose, throw it over the side |
+| The bridge | The Warden | Break it, then finish it: see the table above |
 
 ## Downtown, and on from there
 
@@ -59,12 +75,13 @@ On the title page, apart from a run across the districts. One day in the look th
 | Action | Mouse and keyboard | Controller |
 | --- | --- | --- |
 | Move / aim | WASD / mouse | Left stick / right stick |
-| Grab, release to launch | Left click | RT |
-| Burst: tap to shove, hold for debris | Right click | LT |
-| Jump; hold in the air to hover | Space | A |
-| Singularity | Q | Y |
+| First power: grab and release to launch, strike, or throw bolts | Left click | RT |
+| Second: burst, slow time, or cast. Burst and slow time do one thing on a tap, another when held | Right click | LT |
+| Jump; in the air, hold to hover, or press again to dash or surge | Space | A |
+| Fourth: singularity, time stop, or cataclysm | Q | Y |
+| Another element | E, or 1 to 3 | RB |
 | Dodge (no damage while it lasts) | Shift | B |
-| Choose a card | Mouse or A / D, then click; or its number | Left stick, then A |
+| Choose powers or a card | Mouse or A / D, then click; or its number | Left stick, then A |
 | Other cards, once bought | R | X |
 | Lock on, let go | Middle click or F | Press right stick |
 | Next target while locked on | Flick the mouse | Flick the right stick |
@@ -74,7 +91,7 @@ Menus work with the mouse, the arrow keys and the controller. While locked on to
 
 The first visit opens with the character creator and a short walk downtown; hints appear the first time each thing comes up. Settings hold volumes, mouse and stick speed, aim assist, inverted aim, vibration, field of view, camera shake and graphics quality. High quality has shadows that are sharp where a body touches the ground and soften with distance; medium has evenly soft ones, low has none. High also darkens corners and the ground under things (ambient occlusion) and mirrors the city in wet asphalt. On automatic, quality steps down when frames take too long. Everything is saved in the browser.
 
-Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power, next district, full heat, fragments, new run.
+Add `?debug` to the address, or press the key left of 1, for the tuning sliders, a switch for each effect and test buttons: measure speed, load test, break locks, random modifier, next power tree, next power tier, next district, full heat, fragments, new run.
 
 **Measure speed** plays six fixed scenes at every quality level, in a world of its own, and tells how long frames take and what each effect adds. Results go into [RENDER_LEDGER.md](RENDER_LEDGER.md).
 
@@ -112,7 +129,9 @@ Add `?debug` to the address, or press the key left of 1, for the tuning sliders,
 - **Ambient occlusion:** reach, strength and fading distance are at the top of `src/render/occlusion.ts`; how closely it looks is in `quality.ts`. It only holds back light from the surroundings, never the sun.
 - **Modifier:** add its text to `modifiers.json` and its behaviour to `Modifiers.ts`.
 - **Enemy:** stats go in `enemies.json`. New behaviour is a subclass of `Enemy`, named in `createEnemy.ts`.
-- **Ability:** implement `Ability` and equip it in a slot. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. A second power tree would reuse these four slots.
+- **Ability:** implement `Ability` and put it in `powers` in `Game.ts`. Slots 1 to 4 listen to `grab` and `ability2` to `ability4`. Names and texts are in `powers.json`.
+- **What lies on the ground:** kinds, how long they last and what they do to each other are in `src/combat/Ground.ts`, how they look in `src/render/GroundLook.ts`.
+- **Time:** the player runs on full time, everything else on `player.world` times its own `pace`. Anything that moves by itself has to use the time step it is given, or it ignores slow time.
 - **Hint:** text goes in `hints.json`, and when it shows in `Coach.ts`.
 - **Sound:** put an MP3 in `src/audio/files/`, name it in `sounds.json`, and play it from `Soundtrack.ts`. A prop's `sound` says what it is made of.
 - **Music:** each district has a tempo, a root note, four chords and a bass line in `music.json`. Layers join in as heat rises.

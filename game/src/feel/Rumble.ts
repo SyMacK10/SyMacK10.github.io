@@ -23,5 +23,12 @@ export function setupRumble(game: Game, motor: Motor): void {
   events.on('thud', (e) => motor(e.strength * near(e.point), 0, 0.15));
   events.on('hurt', (e) => motor(0.5, clamp01(e.amount / 25), 0.16));
   events.on('shove', () => motor(0.5, 0.3, 0.14));
+  events.on('strike', (e) => motor(e.heavy ? 0.6 : 0.15, e.heavy ? 0.5 : 0.35, e.heavy ? 0.12 : 0.05));
+  events.on('dash', () => motor(0.2, 0.5, 0.12));
+  events.on('tempo', (e) => e.on && motor(0.3, 0, 0.12));
+  events.on('timestop', () => motor(0.8, 0.2, 0.3));
+  events.on('bolt', () => motor(0, 0.22, 0.05));
+  events.on('reaction', (e) => motor(0.4 * near(e.point), 0.7 * near(e.point), 0.2));
+  events.on('cataclysm', () => motor(1, 0.5, 0.5));
   events.on('singularity', (e) => motor(e.on ? 0.6 : 1, 0.4, e.on ? 0.4 : 0.5));
 }

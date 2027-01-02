@@ -1,6 +1,9 @@
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Beams } from '../combat/Beams';
 import type { Blasts } from '../combat/Blasts';
+import type { Bolts } from '../combat/Bolts';
+import type { Fields } from '../combat/Fields';
+import type { Ground } from '../combat/Ground';
 import type { CameraRig } from '../camera/CameraRig';
 import type { EventBus, GameEvents } from '../core/events';
 import type { Tuning } from '../core/tuning';
@@ -25,6 +28,12 @@ export interface AbilityContext {
   projectiles: Projectiles;
   blasts: Blasts;
   beams: Beams;
+  /** Places where time crawls. */
+  lulls: Fields;
+  ground: Ground;
+  bolts: Bolts;
+  /** Powers do not work where the player is. */
+  readonly blocked: boolean;
   has(id: ModifierId): boolean;
   spawnProp(type: string, position: Vector3): Entity;
   hit(entity: Entity, damage: number): void;
@@ -36,6 +45,8 @@ export interface AbilityContext {
 
 export interface Ability {
   readonly id: string;
+  /** Needs no power, and so works where powers do not. */
+  readonly bare?: boolean;
   /** 0 to 1 while it recovers; 1 when it can be used. */
   readonly ready: number;
   /** Being used right now. */
@@ -69,16 +80,14 @@ export class AbilitySlots {
     this.slots[index] = ability;
   }
 
-  /** With `blocked`, nothing works: whatever was going on stops, and presses are lost. */
+  /** With `blocked`, no power works: whatever was going on stops, and presses are lost. */
   update(dt: number, input: InputManager, blocked = false): void {
     if (blocked) {
-      if (!this.blocked) this.cancelAll();
-      this.blocked = true;
-      return;
+      if (!this.blocked) for (const ability of this.slots) if (!ability?.bare) ability?.cancel();
     }
-    this.blocked = false;
+    this.blocked = blocked;
     this.slots.forEach((ability, i) => {
-      if (!ability) return;
+      if (!ability || (blocked && !ability.bare)) return;
       const action = SLOT_ACTIONS[i];
       const pressed = input.pressed(action);
       const released = input.released(action);

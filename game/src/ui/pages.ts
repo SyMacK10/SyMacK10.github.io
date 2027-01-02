@@ -48,7 +48,7 @@ export function pausePage(page: Page, game: Game, act: Actions): void {
   }
   if (game.life) page.button('Leave the city', act.leave);
   const { device } = game.input;
-  page.facts(CONTROLS.filter((c) => (c.tier ?? 1) <= game.tier).map((c) => [c.does, c.keys[device]]));
+  page.facts(CONTROLS.filter((c) => (c.tier ?? 1) <= game.tier && (c.tree ?? game.tree) === game.tree).map((c) => [c.does, c.keys[device]]));
 }
 
 export function settingsPage(page: Page, settings: Settings, tuning: Tuning, act: Actions): void {
